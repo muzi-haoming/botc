@@ -1,0 +1,37 @@
+# 环境变量与密钥（严禁提交）
+.env
+*.env
+!.env.example
+!backend/.env.example
+!research/.env.example
+secrets.json
+
+# 运行时数据与日志
+backend/data/
+research/data/*.log
+research/data/*.bak
+backups/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Node / 前端构建产物
+node_modules/
+dist/
+build/
+
+# 本地大模型权重与 GPU 环境（33GB+）
+gpu/
+
+# 过程工作区与系统文件
+Workspace/
+.DS_Store
+Thumbs.db
