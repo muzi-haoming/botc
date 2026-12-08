@@ -1,23 +1,5 @@
-"""整局流程断言测试：python test_game.py"""
-from game import Game, RuleError
-
-
-class ListStore:
-    """测试用存储：和 db.EventStore 一样的 append / pop 接口。"""
-
-    def __init__(self):
-        self.rows = {}
-
-    def append(self, idx, ev):
-        assert idx not in self.rows
-        self.rows[idx] = ev
-
-    def pop(self, idx):
-        assert idx == max(self.rows)
-        del self.rows[idx]
-
-    def events(self):
-        return [self.rows[i] for i in sorted(self.rows)]
+"""整局流程与规则边界断言测试：python test_game.py"""
+from game import Game, RuleError, replay
 
 
 def bad(g, ev):
@@ -37,9 +19,8 @@ def at(g, kind, role=None, seat=None):
 
 
 def game_a():
-    """8 人：投毒、酒鬼、占卜师、僧侣保护、撤销、持久化、处决恶魔 → 好人胜。"""
-    store = ListStore()
-    g = Game(store=store)
+    """8 人：投毒、酒鬼、占卜师、僧侣保护、撤销、重放一致、处决恶魔 → 好人胜。"""
+    g = Game()
     bad(g, {"t": "setup", "roles": ["imp"] * 8})
     bad(g, {"t": "setup", "roles": ["washerwoman", "empath", "drunk", "fortune_teller", "monk", "poisoner", "imp", "chef"],
             "drunk_as": "chef", "red_herring": 5})  # 酒鬼以为的镇民（厨师）就在场
@@ -49,51 +30,50 @@ def game_a():
         at(g, "ack", r)
         g.apply({"t": "step"})
     at(g, "target", "poisoner", 6)
-    g.apply({"t": "step", "targets": [2]})                      # 毒共情者
+    g.apply({"t": "step", "targets": [2]})
     at(g, "info", "washerwoman", 1)
-    bad(g, {"t": "step", "info": {"players": [2, 3], "role": "monk"}})  # 清醒洗衣妇不能给假信息
-    bad(g, {"t": "step", "info": {"players": [1, 4], "role": "fortune_teller"}})  # 不能含自己
+    bad(g, {"t": "step", "info": {"players": [2, 3], "role": "monk"}})
+    bad(g, {"t": "step", "info": {"players": [1, 4], "role": "fortune_teller"}})
     g.apply({"t": "step", "info": {"players": [4, 8], "role": "fortune_teller"}})
-    at(g, "info", "chef", 3)                                     # 酒鬼按厨师醒来，可给假信息
+    at(g, "info", "chef", 3)
     g.apply({"t": "step", "info": {"number": 3}})
-    at(g, "info", "empath", 2)                                   # 中毒共情者：真值是 0，给 2 也合法
+    at(g, "info", "empath", 2)
     g.apply({"t": "step", "info": {"number": 2}})
     at(g, "target", "fortune_teller", 4)
-    g.apply({"t": "step", "targets": [5, 6]})                   # 5 号是红鲱鱼
+    g.apply({"t": "step", "targets": [5, 6]})
     bad(g, {"t": "step", "info": {"yes": False}})
     g.apply({"t": "step", "info": {"yes": True}})
     at(g, "day")
 
     bad(g, {"t": "step"})
     g.apply({"t": "nominate", "by": 1, "target": 6})
-    bad(g, {"t": "nominate", "by": 2, "target": 3})              # 6 号的提名还没投
+    bad(g, {"t": "nominate", "by": 2, "target": 3})
     g.apply({"t": "vote", "target": 6, "voters": [1, 2, 3, 4, 5]})
-    bad(g, {"t": "nominate", "by": 1, "target": 3})              # 1 号今天已提名过
+    bad(g, {"t": "nominate", "by": 1, "target": 3})
     g.apply({"t": "end_day"})
     assert 6 not in g.state.alive and g.state.day == 2
 
     at(g, "target", "monk", 5)
-    bad(g, {"t": "step", "targets": [5]})                        # 僧侣不能选自己
+    bad(g, {"t": "step", "targets": [5]})
     g.apply({"t": "step", "targets": [8]})
     at(g, "target", "imp", 7)
     g.apply({"t": "step", "targets": [2]})
-    assert 2 not in g.state.alive                                # 共情者被刀，共情者步骤跳过
+    assert 2 not in g.state.alive
     at(g, "target", "fortune_teller")
     g.undo()
     assert 2 in g.state.alive
     at(g, "target", "imp", 7)
-    g.apply({"t": "step", "targets": [8]})                       # 僧侣保护 → 平安夜
+    g.apply({"t": "step", "targets": [8]})
     assert g.state.alive == {1, 2, 3, 4, 5, 7, 8}
     at(g, "info", "empath", 2)
-    bad(g, {"t": "step", "info": {"number": 1}})                 # 已不再中毒：邻座 1、3 都是好人
+    bad(g, {"t": "step", "info": {"number": 1}})
     g.apply({"t": "step", "info": {"number": 0}})
     g.apply({"t": "step", "targets": [7, 1]})
     g.apply({"t": "step", "info": {"yes": True}})
 
-    assert store.events() == g.events                              # 非法事件没写进存储，撤销也删掉了
-    assert Game(store.events()).state.pending() == g.state.pending()  # 从存储重放一致
+    assert replay(g.events).pending() == g.state.pending()
     g.apply({"t": "nominate", "by": 4, "target": 7})
-    g.apply({"t": "vote", "target": 7, "voters": [1, 2, 3, 4, 6]})  # 6 号用死者票
+    g.apply({"t": "vote", "target": 7, "voters": [1, 2, 3, 4, 6]})
     g.apply({"t": "end_day"})
     assert g.state.winner == "good", g.state.pending()
     bad(g, {"t": "end_day"})
@@ -108,15 +88,15 @@ def game_b():
     at(g, "day")
     g.apply({"t": "nominate", "by": 6, "target": 4})
     g.apply({"t": "vote", "target": 4, "voters": [6]})
-    g.apply({"t": "nominate", "by": 2, "target": 1})             # 猎手是镇民 → 立刻被处决
+    g.apply({"t": "nominate", "by": 2, "target": 1})
     assert 2 not in g.state.alive and g.state.day_closed
     bad(g, {"t": "nominate", "by": 3, "target": 5})
     g.apply({"t": "end_day"})
 
-    g.apply({"t": "step", "targets": [5]})                       # 刀士兵：无效
+    g.apply({"t": "step", "targets": [5]})
     assert 5 in g.state.alive
     g.undo()
-    g.apply({"t": "step", "targets": [4]})                       # 刀守鸦人
+    g.apply({"t": "step", "targets": [4]})
     at(g, "target", "ravenkeeper", 4)
     g.apply({"t": "step", "targets": [7]})
     bad(g, {"t": "step", "info": {"role": "monk"}})
@@ -125,15 +105,15 @@ def game_b():
 
     g.apply({"t": "nominate", "by": 1, "target": 7})
     g.apply({"t": "vote", "target": 7, "voters": [1, 3, 5, 2]})
-    g.apply({"t": "end_day"})                                    # 5 人存活时恶魔被处决 → 红唇女郎接任
+    g.apply({"t": "end_day"})
     assert g.state.winner is None and g.state.roles[6] == "imp"
 
     at(g, "ack", "scarlet_woman", 6)
     g.apply({"t": "step"})
     at(g, "target", "imp", 6)
-    g.apply({"t": "step", "targets": [3]})                       # 刀镇长 → 说书人选替死
+    g.apply({"t": "step", "targets": [3]})
     at(g, "choose", "mayor", 3)
-    bad(g, {"t": "step", "choice": 5})                           # 士兵不能替死
+    bad(g, {"t": "step", "choice": 5})
     g.apply({"t": "step", "choice": 1})
     assert g.state.alive == {3, 5, 6}
     g.apply({"t": "end_day"})
@@ -144,33 +124,33 @@ def game_c():
     """6 人：管家投票限制、自刀传位、只剩两人邪恶胜；5 人男爵局：处决圣徒。"""
     g = Game()
     g.apply({"t": "setup", "roles": ["empath", "soldier", "monk", "butler", "poisoner", "imp"]})
-    at(g, "target", "poisoner", 5)                               # 6 人局没有互认步骤
+    at(g, "target", "poisoner", 5)
     g.apply({"t": "step", "targets": [3]})
-    bad(g, {"t": "step", "info": {"number": 0}})                 # 邻座 6、2：1 个邪恶
+    bad(g, {"t": "step", "info": {"number": 0}})
     g.apply({"t": "step", "info": {"number": 1}})
-    g.apply({"t": "step", "targets": [1]})                       # 管家主人 = 1
+    g.apply({"t": "step", "targets": [1]})
     g.apply({"t": "nominate", "by": 2, "target": 3})
     bad(g, {"t": "vote", "target": 3, "voters": [4, 2]})
     g.apply({"t": "vote", "target": 3, "voters": [1, 4]})
-    g.apply({"t": "end_day"})                                    # 2 票 < 3，无人处决
+    g.apply({"t": "end_day"})
     assert g.state.alive == set(range(1, 7))
 
-    g.apply({"t": "step", "targets": [2]})                       # 投毒
-    g.apply({"t": "step", "targets": [2]})                       # 僧侣
-    g.apply({"t": "step", "targets": [6]})                       # 小恶魔自刀
+    g.apply({"t": "step", "targets": [2]})
+    g.apply({"t": "step", "targets": [2]})
+    g.apply({"t": "step", "targets": [6]})
     at(g, "choose", "imp")
     g.apply({"t": "step", "choice": 5})
     at(g, "ack", "imp", 5)
     g.apply({"t": "step"})
     assert g.state.roles[5] == "imp" and g.state.winner is None
-    g.apply({"t": "step", "info": {"number": 1}})                # 共情者：6 号已死，邻座是 2 和 5（新恶魔）
+    g.apply({"t": "step", "info": {"number": 1}})
     g.apply({"t": "step", "targets": [1]})
     g.apply({"t": "nominate", "by": 2, "target": 1})
     g.apply({"t": "vote", "target": 1, "voters": [2, 3, 4, 5, 1]})
     g.apply({"t": "end_day"})
-    g.apply({"t": "step", "targets": [5]})                       # 投毒者已变成恶魔，无投毒步骤 → 僧侣
-    g.apply({"t": "step", "targets": [3]})                       # 恶魔刀僧侣
-    g.apply({"t": "step", "targets": [2]})                       # 管家
+    g.apply({"t": "step", "targets": [5]})
+    g.apply({"t": "step", "targets": [3]})
+    g.apply({"t": "step", "targets": [2]})
     assert g.state.alive == {2, 4, 5}
     g.apply({"t": "nominate", "by": 2, "target": 4})
     g.apply({"t": "vote", "target": 4, "voters": [2, 5]})
@@ -179,16 +159,55 @@ def game_c():
 
     g = Game()
     g.apply({"t": "setup", "roles": ["chef", "saint", "recluse", "baron", "imp"]})
-    bad(g, {"t": "step", "info": {"number": 0}})                 # 男爵-小恶魔相邻 = 1 对（隐士可算可不算）
-    g.apply({"t": "step", "info": {"number": 2}})                # 隐士登记为邪恶：3-4、4-5 两对
+    bad(g, {"t": "step", "info": {"number": 0}})
+    g.apply({"t": "step", "info": {"number": 2}})
     g.apply({"t": "nominate", "by": 1, "target": 2})
     g.apply({"t": "vote", "target": 2, "voters": [1, 3, 4]})
     g.apply({"t": "end_day"})
     assert (g.state.winner, g.state.win_reason) == ("evil", "圣徒被处决")
 
 
+def dead_abilities_disabled():
+    """回归测试：死亡玩家失去能力（鞭尸死圣徒不败、死贞洁者不触发、死管家投死者票不受主人限制）。"""
+    # 1. 鞭尸已死圣徒：不判邪恶胜
+    g = Game()
+    g.apply({"t": "setup", "roles": ["virgin", "saint", "butler", "baron", "imp"]})
+    g.apply({"t": "step", "targets": [1]})  # 管家主人 = 1
+    g.apply({"t": "end_day"})               # 第 1 天无人处决
+    g.apply({"t": "step", "targets": [2]})  # 第 2 夜小恶魔刀死圣徒 2 号
+    g.apply({"t": "step", "targets": [1]})  # 管家
+    assert 2 not in g.state.alive
+    g.apply({"t": "nominate", "by": 1, "target": 2})  # 鞭尸死圣徒
+    g.apply({"t": "vote", "target": 2, "voters": [1, 3, 4]})
+    g.apply({"t": "end_day"})
+    assert g.state.winner is None and g.state.phase == "night"
+
+    # 2. 死贞洁者首次被镇民提名：不触发处决
+    g = Game()
+    g.apply({"t": "setup", "roles": ["virgin", "soldier", "monk", "scarlet_woman", "imp"]})
+    g.apply({"t": "end_day"})
+    g.apply({"t": "step", "targets": [2]})  # 僧侣保 2
+    g.apply({"t": "step", "targets": [1]})  # 小恶魔刀死贞洁者 1 号
+    assert 1 not in g.state.alive
+    g.apply({"t": "nominate", "by": 2, "target": 1})  # 镇民提名已死贞洁者
+    assert 2 in g.state.alive and not g.state.day_closed and g.state.current == 1
+
+    # 3. 死管家投死者票：主人没投也能投（5 人男爵局：1 镇民 2 外来者 1 爪牙 1 恶魔）
+    g = Game()
+    g.apply({"t": "setup", "roles": ["monk", "recluse", "butler", "baron", "imp"]})
+    g.apply({"t": "step", "targets": [1]})  # 管家 3 号的主人是 1 号
+    g.apply({"t": "end_day"})
+    g.apply({"t": "step", "targets": [2]})  # 僧侣保 2
+    g.apply({"t": "step", "targets": [3]})  # 小恶魔刀死管家 3 号
+    assert 3 not in g.state.alive and 3 in g.state.ghost
+    g.apply({"t": "nominate", "by": 1, "target": 4})
+    g.apply({"t": "vote", "target": 4, "voters": [2, 3]})  # 主人 1 号没投，死管家 3 号用死者票合法
+    assert 3 not in g.state.ghost
+
+
 if __name__ == "__main__":
     game_a()
     game_b()
     game_c()
+    dead_abilities_disabled()
     print("全部通过")

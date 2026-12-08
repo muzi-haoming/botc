@@ -1,19 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { cn, isEvil, randomDeal, TEAM_CN } from './util.js'
 import Icon from './Icon.jsx'
 import Companion, { ST_LINES } from './Companion.jsx'
 
-// 上一局填的名字只在同一个房间里沿用（新开一局不用重填）；新房间从空白开始，不带出别的房间的名字
-const nameKey = () => 'botc_setup_names_' + (location.hash.match(/\/r\/(\w+)/)?.[1] || '')
+const NAME_KEY = 'botc_local_names'
+const SIZE_KEY = 'botc_local_size'
 
-// size / onSize：人数存在房间里，玩家进房页只显示这么多座位
-export default function Setup({ meta, send, busy, lobby = {}, kick, invite, size, onSize }) {
-  const seated = Object.keys(lobby).map(Number).sort((a, b) => a - b)
-  const [n, setN] = useState(() => size || Math.max(5, seated.at(-1) || 7))
-  useEffect(() => { if (size !== n) onSize(n) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+export default function Setup({ meta, send, busy }) {
+  const [n, setN] = useState(() => {
+    try { const k = +localStorage.getItem(SIZE_KEY); return k >= 5 && k <= 15 ? k : 7 } catch { return 7 }
+  })
   const [names, setNames] = useState(() => {
-    if (seated.length) return Array.from({ length: 15 }, (_, i) => lobby[i + 1] || '')
-    try { return (JSON.parse(localStorage.getItem(nameKey())) || []).map((x, i) => (x === `${i + 1}号` ? '' : x)) } catch { return [] }
+    try { return (JSON.parse(localStorage.getItem(NAME_KEY)) || []).map((x, i) => (x === `${i + 1}号` ? '' : x)) } catch { return [] }
   })
   const [roles, setRoles] = useState(() => randomDeal(meta, 7))
   const [drunkAs, setDrunkAs] = useState('')
@@ -33,16 +31,11 @@ export default function Setup({ meta, send, busy, lobby = {}, kick, invite, size
     setBluffs(goodNotInPlay([...rs, da]).sort(() => Math.random() - 0.5).slice(0, 3))
   }
   useEffect(() => { deal(n) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // 有人进房占座：名字自动填上（不覆盖说书人手动改过的）。人数由说书人定，服务端不让玩家坐到 n 号之后
-  const lobbyKey = JSON.stringify(lobby)
-  const edited = useRef(new Set()) // 说书人手动改过的名字，不再跟随玩家昵称
-  useEffect(() => {
-    setNames((v) => Array.from({ length: 15 }, (_, i) => (edited.current.has(i) ? v[i] : lobby[i + 1] || (seated.length ? '' : v[i] || ''))))
-  }, [lobbyKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   function resize(k) {
     setN(k)
+    try { localStorage.setItem(SIZE_KEY, String(k)) } catch { /* 忽略 */ }
     deal(k)
-    onSize(k)
   }
 
   const [T, O, M, D] = useMemo(() => {
@@ -58,7 +51,7 @@ export default function Setup({ meta, send, busy, lobby = {}, kick, invite, size
 
   async function start() {
     const nm = Array.from({ length: n }, (_, i) => names[i]?.trim() || `${i + 1}号`)
-    try { localStorage.setItem(nameKey(), JSON.stringify(names.slice(0, n))) } catch { /* 忽略 */ }  // 只记住真正填过的名字
+    try { localStorage.setItem(NAME_KEY, JSON.stringify(names.slice(0, n))) } catch { /* 忽略 */ }
     setErr(null)
     const ev = { t: 'setup', roles, names: nm, bluffs }
     if (roles.includes('drunk')) ev.drunk_as = drunkAs || null
@@ -69,29 +62,13 @@ export default function Setup({ meta, send, busy, lobby = {}, kick, invite, size
   return (
     <main className="setup">
       <div className="card">
-        <div className="row between wrap">
-          <div className="st-buddy">
-            <Companion role="storyteller" size={66} lines={ST_LINES} say="发好身份，就可以开始第一夜。" />
-            <div><h2>开局设置</h2></div>
+        <div className="st-buddy">
+          <Companion role="storyteller" size={66} lines={ST_LINES} say="选好人数发牌，开局后可直接亮屏逐个发身份。" />
+          <div>
+            <h2>暗流涌动 · 开局设置</h2>
+            <p className="muted small">线下单机魔典：开局后点顶部「逐个发身份」即可全屏亮给每位玩家看。</p>
           </div>
-          {seated.length > 0 && <button className="ghost" onClick={invite}><Icon name="link" />邀请玩家</button>}
         </div>
-        {seated.length === 0 ? (
-          <div className="empty">
-            <span>还没有玩家入座。把邀请链接发到群里，玩家打开后自己选座；面对面玩可以直接填名字开局。</span>
-            <button className="primary" onClick={invite}><Icon name="link" />邀请玩家</button>
-          </div>
-        ) : (
-          <p className="muted small">已入座 {seated.length} 人：
-            {seated.map((x) => (
-              <span key={x} className={'chip seated' + (x > n ? ' out' : '')}>{x}号 {lobby[x]}
-                <button className="x" title="移出座位" onClick={() => kick(x)} aria-label={`移出 ${x} 号`}><Icon name="x" size={13} /></button>
-              </span>
-            ))}
-          </p>
-        )}
-        {seated.some((x) => x > n) && <p className="warn">有玩家坐在 {n} 号之后，这局没有他的座位。把人数加上，或请他换到前面的空座。</p>}
-        {seated.length > 0 && seated.length < n && <p className="muted small">{n} 人局还有 {n - seated.filter((x) => x <= n).length} 个座位没人坐：现在开局的话，这些座位的玩家要用说书人发的座位链接进来。</p>}
         <div className="row wrap">
           <label>人数
             <select value={n} onChange={(e) => resize(+e.target.value)}>
@@ -111,7 +88,7 @@ export default function Setup({ meta, send, busy, lobby = {}, kick, invite, size
               <span className="num">{i + 1}</span>
               <Companion still role={roles[i]} team={roles[i] ? meta.roles[roles[i]].team : ''} veiled={!roles[i]} size={34} className="calm" />
               <input maxLength={16} placeholder={`${i + 1}号玩家名字`} value={names[i] || ''} aria-label={`${i + 1}号名字`}
-                onChange={(e) => { const v = [...names]; v[i] = e.target.value; edited.current.add(i); setNames(v) }} />
+                onChange={(e) => { const v = [...names]; v[i] = e.target.value; setNames(v) }} />
               <select value={roles[i] || ''} aria-label={`${i + 1}号角色`}
                 onChange={(e) => { const v = [...roles]; v[i] = e.target.value; setRoles(v) }}>
                 <option value="">选角色</option>

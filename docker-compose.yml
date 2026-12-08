@@ -2,43 +2,24 @@ services:
   botc:
     build: .
     image: botc-storyteller
+    # 仅绑定本机 127.0.0.1，防止公网直接绕过 Caddy 伪造 X-Forwarded-For 刷限流；
+    # 若需纯局域网无 Caddy 访问，可在 .env 中设 BIND_ADDR=0.0.0.0
     ports:
-      - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy
+      - "${BIND_ADDR:-127.0.0.1}:8000:8000"
     environment:
-      DATABASE_URL: postgresql+psycopg://botc:${POSTGRES_PASSWORD:-botc}@db:5432/botc
-      # 局域网：宿主机的局域网 IP，用于二维码；不填则二维码指向容器内部地址，手机扫不开
-      HOST_IP: ${HOST_IP:-}
-      # 公网部署：对外地址（如 https://botc.example.com），二维码和邀请链接用它
-      PUBLIC_URL: ${PUBLIC_URL:-}
-      # 信任 Caddy 转发的客户端 IP（同一 compose 网络内）
       FORWARDED_ALLOW_IPS: "*"
-      REC_LIMIT: ${REC_LIMIT:-120}      # 每局最多调用模型推荐几次
-      ROOM_RATE: ${ROOM_RATE:-20}       # 每个 IP 每小时最多建几个房间
-      ROOM_TTL_DAYS: ${ROOM_TTL_DAYS:-14}
+      LAKE_DIR: /app/backend/data/lake
+      REC_RATE_PER_IP: ${REC_RATE_PER_IP:-40}
+      DAILY_LLM_LIMIT: ${DAILY_LLM_LIMIT:-1000}
+      TELEMETRY_RATE_PER_IP: ${TELEMETRY_RATE_PER_IP:-120}
     env_file:
-      - path: backend/.env   # 模型 API 密钥；没有这个文件也能启动（推荐会退回搜索）
+      - path: backend/.env
         required: false
-    restart: unless-stopped
-
-  db:
-    image: postgres:17
-    environment:
-      POSTGRES_USER: botc
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-botc}   # 公网部署务必改成强密码
-      POSTGRES_DB: botc
     volumes:
-      - pgdata:/var/lib/postgresql/data   # 房间与对局数据都在这里
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U botc -d botc"]
-      interval: 3s
-      timeout: 3s
-      retries: 20
+      - lake_data:/app/backend/data/lake
     restart: unless-stopped
 
-  # 公网 HTTPS：DOMAIN=botc.example.com docker compose --profile https up -d
+  # 公网 HTTPS：DOMAIN=botc.example.com docker compose --profile https up -d --build
   caddy:
     image: caddy:2.8.4
     profiles: ["https"]
@@ -55,5 +36,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  pgdata:
+  lake_data:
   caddy_data:

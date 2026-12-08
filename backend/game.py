@@ -1,6 +1,6 @@
-"""对局引擎：事件日志 → 状态。
+"""对局引擎：事件日志 → 状态（纯内存无状态重放）。
 
-- 只存事件序列；状态 = 依次重放事件。撤销 = 删掉最后一个事件再重放。
+- 只存事件序列；当前状态由依次重放事件推导，撤销 = 删掉最后一个事件再重放。
 - 每个事件先做规则校验，非法则抛 RuleError，状态不变。
 - 夜晚是一个步骤队列，State.pending() 告诉界面下一步要说书人做什么；白天事件自由发生。
 - 规则写明“由说书人决定”的地方（镇长替死、传位、隐士/间谍登记）由事件字段或 choose 步骤给出。
@@ -12,10 +12,6 @@
   vote     {target, voters:[...]}              对当前提名投票
   slayer   {by, target, recluse_as_demon?}     白天公开开枪
   end_day  {}                                  结算处决，进入下一夜
-  batch    {events:[claim/report...]}           多条信息板事件，作为一步（撤销一次全部撤回）
-  claim    {seat, role|None}                   公开信息板：该座位声称的角色（改口 = 再发一次）
-  report   {seat, night, info|None}            公开信息板：该座位声称第 night 夜得到的信息
-           占卜师 info = {players:[a,b], yes}；守鸦人 info = {player, role}
 """
 import copy
 import math
@@ -70,20 +66,30 @@ class State:
             return {"kind": "day", "open_vote": self.current, "closed": self.day_closed}
         return {"kind": self.phase, "winner": self.winner, "reason": self.win_reason}
 
+    def pending_detail(self):
+        """附带前端渲染所需的合法选项与上下文。"""
+        p = self.pending()
+        if p["kind"] == "target":
+            p["not_self"] = bool(ROLES[p["role"]].get("not_self"))
+        if p["kind"] == "info":
+            p["sober"] = self.works(p["seat"])
+            p["info_kind"] = ROLES[p["role"]]["info"]
+            p["picks"] = self.picks.get((p["seat"], self.day))
+            if ROLES[p["role"]].get("category"):
+                p["category"] = BY_TEAM[ROLES[p["role"]]["category"]]
+            opts = self.info_options(p["role"], p["seat"])
+            p["options_count"] = len(opts)
+            if len(opts) <= 60:
+                p["options"] = opts
+        return p
+
     # ---------------- 事件分发 ----------------
     def apply(self, ev):
+        need(isinstance(ev, dict), "事件必须是对象")
         t = ev.get("t")
-        need(t in ("setup", "step", "nominate", "vote", "slayer", "end_day", "claim", "report", "batch"), f"未知事件 {t}")
+        need(t in ("setup", "step", "nominate", "vote", "slayer", "end_day"), f"未知事件 {t}")
         need(self.phase != "over", "游戏已结束")
         need((t == "setup") == (self.phase == "setup"), "先完成开局设置" if self.phase == "setup" else "已经开局")
-        if t in ("claim", "report"):
-            return getattr(self, "_" + t)(ev)
-        if t == "batch":  # 一次录入多条信息板事件，撤销时作为一步
-            evs = ev.get("events") or []
-            need(isinstance(evs, list) and len(evs) <= 200 and all(isinstance(e, dict) and e.get("t") in ("claim", "report") for e in evs), "批量只能包含信息板事件")
-            for e in evs:
-                getattr(self, "_" + e["t"])(e)
-            return
         need(t != "step" or self.phase == "night", "现在不是夜晚")
         need(t in ("setup", "step") or self.phase == "day", "现在不是白天")
         getattr(self, "_" + t)(ev)
@@ -113,12 +119,14 @@ class State:
 
         self.drunk_as = ev.get("drunk_as")
         if "drunk" in roles:
-            need(isinstance(self.drunk_as, str) and self.drunk_as in BY_TEAM["townsfolk"] and self.drunk_as not in roles, "酒鬼要以为自己是一个不在场的镇民")
+            need(isinstance(self.drunk_as, str) and self.drunk_as in BY_TEAM["townsfolk"] and self.drunk_as not in roles,
+                 "酒鬼要以为自己是一个不在场的镇民")
         else:
             need(self.drunk_as is None, "场上没有酒鬼")
         self.red_herring = ev.get("red_herring")
         if any(self.acting(s) == "fortune_teller" for s in self.seats):
-            need(is_int(self.red_herring) and self.red_herring in self.seats and not is_evil(self.roles[self.red_herring]), "占卜师在场时要指定一名好人作为红鲱鱼")
+            need(is_int(self.red_herring) and self.red_herring in self.seats and not is_evil(self.roles[self.red_herring]),
+                 "占卜师在场时要指定一名好人作为红鲱鱼")
         else:
             need(self.red_herring is None, "没有占卜师，不需要红鲱鱼")
         self.bluffs = ev.get("bluffs") or []
@@ -133,11 +141,6 @@ class State:
         self.master = {}  # 管家 -> 主人
         self.poison = self.became_demon = self.executed = self.executed_role = None
         self.slayer_used = self.virgin_used = False
-        # 好人能看到的公开事件（按时间顺序）：("night",k,[夜里死者]) / ("nom",k,提名者,被提名者,贞洁者处决?)
-        # / ("shot",k,开枪者,目标,目标死亡?) / ("exec",k,被处决者,处决前存活?)
-        self.public = []
-        self.claims, self.reports = {}, {}  # 公开信息板：座位 -> 声称角色；(座位, 夜) -> (声称角色, 信息)
-        self.vote_log = []  # (第几天, 被提名者, 举手者) —— 公开信息，线上广场显示
         self._start_night()
 
     # ---------------- 夜晚 ----------------
@@ -277,7 +280,6 @@ class State:
 
     # ---------------- 白天 ----------------
     def _start_day(self):
-        self.public.append(("night", self.day, [s for s, ph, d, _ in self.deaths if ph == "night" and d == self.day]))
         self.phase = "day"
         self.nominators, self.nominees, self.votes = set(), set(), {}
         self.current, self.day_closed = None, False
@@ -293,7 +295,7 @@ class State:
         self.nominators.add(by)
         self.nominees.add(tg)
         self.current = tg
-        if self.roles[tg] == "virgin" and not self.virgin_used:
+        if tg in self.alive and self.roles[tg] == "virgin" and not self.virgin_used:  # 死亡玩家失去能力
             self.virgin_used = True
             townsfolk = team(self.roles[by]) == "townsfolk"
             if self.roles[by] == "spy":
@@ -301,9 +303,7 @@ class State:
                 need(isinstance(townsfolk, bool), "需要说书人决定：间谍此时是否登记为镇民")
             if self.works(tg) and townsfolk:
                 self.current = None
-                self.public.append(("nom", self.day, by, tg, True))
                 return self._execute(by)
-        self.public.append(("nom", self.day, by, tg, False))
 
     def _vote(self, ev):
         need(ev.get("target") == self.current and self.current is not None, "没有对应的待投票提名")
@@ -313,11 +313,10 @@ class State:
             self.seat(v, "投票者")
             need(v in self.alive or v in self.ghost, f"{v} 号已经用掉了死者票")
         for b in voters:
-            if self.roles[b] == "butler" and self.works(b):
+            if b in self.alive and self.roles[b] == "butler" and self.works(b):  # 死管家失去能力，投死者票不受主人限制
                 need(self.master.get(b) in voters, f"管家 {b} 号的主人没投票，管家不能投")
         self.ghost -= set(voters)
         self.votes[self.current] = len(voters)
-        self.vote_log.append((self.day, self.current, sorted(voters)))
         self.current = None
 
     def _slayer(self, ev):
@@ -331,7 +330,6 @@ class State:
                 demon = ev.get("recluse_as_demon")
                 need(isinstance(demon, bool), "需要说书人决定：隐士此时是否登记为恶魔")
             died = self.works(by) and demon and tg in self.alive
-        self.public.append(("shot", self.day, by, tg, died))
         if died:
             self._die(tg, "slayer")
 
@@ -349,9 +347,9 @@ class State:
         self._start_night()
 
     def _execute(self, s):
+        was_alive = s in self.alive
         self.executed, self.executed_role, self.day_closed = s, self.roles[s], True
-        self.public.append(("exec", self.day, s, s in self.alive))
-        saint = self.roles[s] == "saint" and self.works(s)
+        saint = was_alive and self.roles[s] == "saint" and self.works(s)  # 鞭尸死圣徒不触发能力
         self._die(s, "execution")
         if saint and self.phase != "over":
             self._win("evil", "圣徒被处决")
@@ -374,28 +372,8 @@ class State:
             need(info_true(role, s, v, self.roles, self.alive, self.n, self.red_herring, self.executed_role),
                  "该玩家清醒，信息必须为真，但这条信息是假的")
 
-    # ---------------- 公开信息板 ----------------
-    def _claim(self, ev):
-        s, r = self.seat(ev.get("seat")), ev.get("role")
-        need(r is None or r in ROLES, f"未知角色 {r}")
-        if r is None:
-            self.claims.pop(s, None)
-        else:
-            self.claims[s] = r
 
-    def _report(self, ev):
-        s, k, v = self.seat(ev.get("seat")), ev.get("night"), ev.get("info")
-        need(is_int(k) and 1 <= k <= self.day, "夜数不合法")
-        if v is None:
-            self.reports.pop((s, k), None)
-            return
-        role = self.claims.get(s)
-        need(role and ROLES[role]["info"], "先登记这个座位声称的信息角色")
-        info_format(role, s, v, self.n)
-        self.reports[(s, k)] = (role, v)
-
-
-# ---------------- 信息：格式 + 真值（对局引擎与求解器共用） ----------------
+# ---------------- 信息：格式 + 真值 ----------------
 def info_format(role, s, v, n):
     """格式合法性；不合法抛 RuleError。占卜师 v 含 players，守鸦人 v 含 player。"""
     need(isinstance(v, dict), "信息必须是对象")
@@ -457,7 +435,7 @@ def count_opts(roles, seats=(), pairs=None):
 
 
 def info_true(role, s, v, roles, alive, n, red_herring, executed_role):
-    """在给定世界下这条信息能否为真。roles: 座位 -> 角色（求解器里可以是通配 frozenset）。"""
+    """在给定世界下这条信息能否为真。"""
     kind = ROLES[role]["info"]
     if kind == "pair":
         if v.get("none") is True:
@@ -479,32 +457,64 @@ def info_true(role, s, v, roles, alive, n, red_herring, executed_role):
 
 
 def replay(events):
+    need(isinstance(events, list) and len(events) <= 500, "事件列表不合法")
     st = State()
     for e in events:
         st.apply(e)
     return st
 
 
-class Game:
-    """事件日志。store 负责持久化（append(序号, 事件) / pop(序号)，见 db.EventStore）；没有 store 只在内存里。
-    先校验、再写库、最后才改内存：任何一步失败，状态都不变。崩溃后从库里读出事件重放即可恢复。"""
+def state_payload(st, events):
+    """序列化给前端魔典的完整状态。"""
+    if st.phase == "setup":
+        return {"phase": "setup", "events": events}
+    poisoned = next((s for s in st.seats if st.poisoned(s)), None)
+    return {
+        "phase": st.phase,
+        "day": st.day,
+        "n": st.n,
+        "names": st.names,
+        "roles": st.roles,
+        "drunk_as": st.drunk_as,
+        "red_herring": st.red_herring,
+        "bluffs": st.bluffs,
+        "alive": sorted(st.alive),
+        "ghost": sorted(st.ghost),
+        "deaths": st.deaths,
+        "poisoned": poisoned,
+        "protected": getattr(st, "protected", None),
+        "master": st.master,
+        "infos": st.infos,
+        "pending": st.pending_detail(),
+        "winner": st.winner,
+        "win_reason": st.win_reason,
+        "nominators": sorted(getattr(st, "nominators", [])),
+        "nominees": sorted(getattr(st, "nominees", [])),
+        "votes": getattr(st, "votes", {}),
+        "current": getattr(st, "current", None),
+        "day_closed": getattr(st, "day_closed", False),
+        "executed": st.executed,
+        "slayer_used": st.slayer_used,
+        "virgin_used": st.virgin_used,
+        "demon": next((s for s in st.alive if st.roles[s] == "imp"), None),
+        "events": events,
+    }
 
-    def __init__(self, events=None, store=None):
+
+class Game:
+    """内存事件日志（单测和工具脚本使用）。"""
+
+    def __init__(self, events=None):
         self.events = list(events or [])
-        self.store = store
         self.state = replay(self.events)
 
     def apply(self, ev):
-        st = copy.deepcopy(self.state)  # 校验失败时原状态不受影响
+        st = copy.deepcopy(self.state)
         st.apply(ev)
-        if self.store:
-            self.store.append(len(self.events), ev)
         self.state = st
         self.events.append(ev)
 
     def undo(self):
         need(self.events, "没有可撤销的操作")
-        if self.store:
-            self.store.pop(len(self.events) - 1)
         self.events.pop()
         self.state = replay(self.events)

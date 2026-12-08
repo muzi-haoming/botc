@@ -1,7 +1,4 @@
-fastapi
-uvicorn
-websockets
-openai
-python-dotenv
-sqlalchemy
-psycopg[binary]
+fastapi==0.143.2
+uvicorn==0.54.0
+openai==3.31.0
+python-dotenv==1.2.4

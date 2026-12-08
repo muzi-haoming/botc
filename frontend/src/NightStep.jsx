@@ -1,29 +1,23 @@
 import { useEffect, useState } from 'react'
+import { telemetry } from './api.js'
 import InfoInput, { complete } from './InfoInput.jsx'
 import Recommend from './Recommend.jsx'
 import Companion, { ST_LINES } from './Companion.jsx'
+import Icon from './Icon.jsx'
 import { cn, seatName, STEP_CN, STEP_HINT } from './util.js'
 
-export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setPlan, say, wake }) {
+export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setPlan, say, onShow }) {
   const p = s.pending
   const key = `${s.events.length}`
   const [info, setInfo] = useState(null)
-  const [fromPlan, setFromPlan] = useState(false)
+  const [recTrack, setRecTrack] = useState(null) // { rec_id, adopted, edited }
 
-  // 进入信息位时：如果推荐方案里有这个座位，预填
+  // 进入信息位时：如果上一步采用的方案里有这个座位，自动预填
   useEffect(() => {
     const v = p.kind === 'info' ? plan[p.seat] : null
     setInfo(v || null)
-    setFromPlan(!!v)
+    setRecTrack(v ? { rec_id: '', adopted: true, edited: false } : null)
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // 玩家在手机上选了目标：自动填到圆盘上（说书人还没手动选的时候）
-  const prop = p.seat ? s.proposals?.[p.seat] : null
-  const propKey = JSON.stringify(prop?.targets || null)
-  useEffect(() => {
-    if (p.kind === 'target' && prop?.targets) setSel(prop.targets)
-  }, [propKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const online = (x) => s.online?.includes(x)
 
   const role = p.role
   const who = p.seat ? seatName(s.names, p.seat) : '说书人'
@@ -32,16 +26,56 @@ export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setP
   const notes = []
   if (real === 'drunk') notes.push(`其实是酒鬼（以为自己是${cn(meta, s.drunk_as)}），技能无效`)
   if (p.seat && s.poisoned === p.seat) notes.push('今晚中毒，技能无效')
-  const evilAwake = p.kind === 'ack' && !p.seat
-    ? Object.entries(s.roles).filter(([, r]) => meta.roles[r].team === (role === 'minion_info' ? 'minion' : 'demon')).map(([x]) => +x) : []
+
+  const fullInfo = info ? {
+    ...info,
+    ...(role === 'fortune_teller' ? { players: p.picks } : {}),
+    ...(role === 'ravenkeeper' ? { player: p.picks } : {}),
+  } : null
+  const infoReady = p.kind === 'info' && complete(role, meta, fullInfo)
 
   async function submit(ev) {
     const ok = await send(ev)
     if (ok && p.kind === 'info') {
+      telemetry('/api/telemetry/outcome', {
+        rec_id: recTrack?.rec_id || '',
+        seat: p.seat,
+        role,
+        day: s.day,
+        adopted: Boolean(recTrack?.adopted),
+        edited: Boolean(recTrack?.edited),
+        final_info: fullInfo,
+      })
       const rest = { ...plan }
       delete rest[p.seat]
       setPlan(rest)
     }
+  }
+
+  function showAckCard() {
+    if (role === 'minion_info') {
+      const demons = Object.entries(s.roles).filter(([, r]) => r === 'imp').map(([x]) => seatName(s.names, +x))
+      const minions = Object.entries(s.roles).filter(([, r]) => meta.roles[r].team === 'minion').map(([x]) => seatName(s.names, +x))
+      return onShow({
+        type: 'ack',
+        eyebrow: '爪牙互认',
+        title: `恶魔是 ${demons.join('、')}`,
+        lines: minions.length > 1 ? [`你的爪牙队友：${minions.join('、')}`] : [],
+      })
+    }
+    if (role === 'demon_info') {
+      const minions = Object.entries(s.roles).filter(([, r]) => meta.roles[r].team === 'minion').map(([x]) => seatName(s.names, +x))
+      return onShow({
+        type: 'ack',
+        eyebrow: '恶魔互认',
+        title: `你的爪牙：${minions.join('、') || '无'}`,
+        lines: s.bluffs?.length ? [`不在场好人（伪装）：${s.bluffs.map((b) => cn(meta, b)).join('、')}`] : [],
+      })
+    }
+    if (role === 'spy') {
+      return onShow({ type: 'ack', eyebrow: `${who} · 间谍`, title: '魔典', grimoire: true })
+    }
+    return onShow({ type: 'ack', eyebrow: who, title: p.note || '你成为了小恶魔' })
   }
 
   return (
@@ -49,40 +83,32 @@ export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setP
       <div className="card">
         <div className="st-buddy">
           <Companion role="storyteller" mood="awake" size={66} lines={ST_LINES}
-            say={p.wakes?.length > 0 && !p.woken ? '等上一位闭好眼，再叫下一位。' : { target: `轻轻唤醒${who}……`, info: `该给${who}一条信息了。`, choose: '这一步，由你来决定。', ack: p.seat ? `让${who}睁眼看看。` : '让他们睁眼，互相认识。' }[p.kind]} />
+            say={{ target: `拍醒 ${who}，让他指目标。`, info: `准备好后，亮屏给 ${who} 看信息。`, choose: '这一步，由你来决定。', ack: p.seat ? `唤醒 ${who} 亮屏展示。` : '唤醒他们互相认识。' }[p.kind]} />
           <div>
             <div className="eyebrow">第 {s.day} 夜 · {p.kind === 'info' ? '信息' : p.kind === 'target' ? '行动' : p.kind === 'choose' ? '说书人决定' : '提示'}</div>
             <h2>{p.kind === 'choose' ? '说书人决定' : p.seat ? `唤醒 ${who}` : title}<span className="role-tag">{p.kind === 'choose' ? `${who} · ${title}` : p.seat ? title : ''}</span></h2>
           </div>
         </div>
-        {p.wakes?.length > 0 && !p.woken && (
-          <div className="wake-gate">
-            <p>{s.events.at(-1)?.t === 'step' ? '先确认上一位已经闭眼（或戴好面具），再' : ''}唤醒{p.wakes.map((x) => seatName(s.names, x)).join('、')}：点了之后对方手机才会亮起。
-              {!p.wakes.some(online) && <span className="muted">（不在线：线下当面进行，可以不点）</span>}</p>
-            <button className="primary" disabled={busy} onClick={wake}>{s.events.at(-1)?.t === 'step' ? '已闭眼，' : ''}唤醒{p.wakes.length > 1 ? ` ${p.wakes.length} 人` : ` ${p.wakes[0]} 号`}</button>
-          </div>
-        )}
         {notes.map((t) => <p key={t} className="warn">{t}</p>)}
         <p className="muted">{p.note || STEP_HINT[role] || meta.roles[role]?.ability}</p>
 
         {p.kind === 'ack' && <>
-          {(p.seat ? [p.seat] : evilAwake).map((x) => (
-            <p key={x} className="small">{seatName(s.names, x)}：{s.proposals?.[x]?.ack ? <b className="ok">已在手机上确认</b>
-              : online(x) ? <span className="muted">手机上已提示，等待确认（也可以直接继续）</span> : <span className="muted">不在线（线下当面告知）</span>}</p>
-          ))}
           {role === 'demon_info' && s.bluffs?.length > 0 && <p>伪装：{s.bluffs.map((b) => cn(meta, b)).join('、')}</p>}
           {role === 'minion_info' && <p>恶魔是 {Object.entries(s.roles).filter(([, r]) => r === 'imp').map(([x]) => seatName(s.names, +x)).join('、')}</p>}
-          <button className="primary" disabled={busy} onClick={() => submit({ t: 'step' })}>完成，下一步</button>
+          <div className="row wrap">
+            <button className="ghost" onClick={showAckCard}><Icon name="eye" size={16} />亮屏给玩家看</button>
+            <button className="primary" disabled={busy} onClick={() => submit({ t: 'step' })}>完成，下一步</button>
+          </div>
         </>}
 
         {p.kind === 'target' && <>
-          <p className="small">{prop?.targets ? <b className="ok">玩家已选：{prop.targets.map((x) => seatName(s.names, x)).join('、')}（已填到圆盘，可修改）</b>
-            : online(p.seat) ? <span className="muted">等待玩家在手机上选择…（也可以直接替他点）</span> : <span className="muted">玩家不在线：当面问他选谁</span>}</p>
           <p>在圆盘上点选 {p.count} 名玩家{p.not_self ? '（不能选自己）' : ''}：
             <b>{sel.length ? sel.map((x) => seatName(s.names, x)).join('、') : '未选'}</b></p>
           {role === 'imp' && sel[0] === p.seat && <p className="warn">恶魔选择了自己：自刀传位</p>}
-          <button className="primary" disabled={busy || sel.length !== p.count} onClick={() => submit({ t: 'step', targets: sel })}>确认</button>
-          {role === 'imp' && <button className="ghost" disabled={busy} onClick={() => { setSel([p.seat]); say('已选恶魔自己：确认后传位') }}>选自己（传位）</button>}
+          <div className="row wrap">
+            <button className="primary" disabled={busy || sel.length !== p.count} onClick={() => submit({ t: 'step', targets: sel })}>确认</button>
+            {role === 'imp' && <button className="ghost" disabled={busy} onClick={() => { setSel([p.seat]); say('已选恶魔自己：确认后传位') }}>选自己（传位）</button>}
+          </div>
         </>}
 
         {p.kind === 'choose' && <>
@@ -95,18 +121,23 @@ export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setP
         </>}
 
         {p.kind === 'info' && <>
-          {online(p.seat) && <p className="small muted">确认后信息会以卡片形式推送到玩家手机</p>}
-          {fromPlan && <p className="hint">已按推荐方案预填，可以修改</p>}
+          {recTrack?.adopted && <p className="hint">已按推荐方案预填，可直接亮屏展示或修改</p>}
           <p className="muted">{p.sober ? '清醒：必须给真信息' : '醉酒 / 中毒：可以给假信息'} · 共 {p.options_count} 条合法信息</p>
           <InfoInput meta={meta} role={role} seat={p.seat} n={s.n} names={s.names} picks={p.picks}
-            options={p.options} sober={p.sober} value={info} onChange={(v) => { setInfo(v); setFromPlan(false) }} />
-          <button className="primary" disabled={busy || !complete(role, meta, { ...info, ...(role === 'fortune_teller' ? { players: p.picks } : {}), ...(role === 'ravenkeeper' ? { player: p.picks } : {}) })}
-            onClick={() => submit({ t: 'step', info })}>给出信息</button>
+            options={p.options} sober={p.sober} value={info}
+            onChange={(v) => { setInfo(v); setRecTrack((t) => (t ? { ...t, edited: true } : null)) }} />
+          <div className="row wrap">
+            <button className="ghost" disabled={!infoReady} onClick={() => onShow({ type: 'info', seat: p.seat, role, info: fullInfo })}>
+              <Icon name="eye" size={16} />亮屏给玩家看
+            </button>
+            <button className="primary" disabled={busy || !infoReady} onClick={() => submit({ t: 'step', info })}>确认已给出，下一步</button>
+          </div>
         </>}
       </div>
 
       {p.kind === 'info' && (
-        <Recommend key={key} meta={meta} s={s} p={p} plan={plan} setPlan={setPlan} onUse={(v) => { setInfo(v); setFromPlan(true) }} />
+        <Recommend key={key} meta={meta} s={s} p={p} plan={plan} setPlan={setPlan}
+          onUse={(v, track) => { setInfo(v); setRecTrack(track) }} />
       )}
     </div>
   )

@@ -1,50 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, openRoom } from './api.js'
-import { useLive } from './live.js'
+import { loadEvents, req, resetGameId, saveEvents, telemetry } from './api.js'
 import Ring from './Ring.jsx'
 import Setup from './Setup.jsx'
 import NightStep from './NightStep.jsx'
 import DayPanel from './DayPanel.jsx'
-import Board from './Board.jsx'
 import SeatSheet from './SeatSheet.jsx'
-import Links from './Links.jsx'
+import ShowCard from './ShowCard.jsx'
 import { cn, eventText, seatName } from './util.js'
 import Icon, { Logo } from './Icon.jsx'
 import { Splash, PhaseCurtain } from './ui.jsx'
 
-const IDLE_MS = 30000
-
-export default function Storyteller({ meta, room, k }) {
-  const [tok] = useState(() => { try { return openRoom(room, k) } catch { return null } })
-  if (!tok) {
-    return (
-      <Splash title="这里是说书人的页面">
-        <p>这台设备上没有房间 {room} 的说书人权限。说书人请用自己的说书人链接打开；玩家从邀请链接进房。</p>
-        <a className="btn" href={`#/r/${room}`}>我是玩家，去选座</a>
-        <a href="#/">回首页</a>
-      </Splash>
-    )
-  }
-  return <StorytellerRoom meta={meta} room={room} tok={tok} k={k} />
-}
-
-function StorytellerRoom({ meta, room, tok, k }) {
-  const [s, setS, connected, liveErr, skew] = useLive({ url: `/api/r/${room}/st/state`, headers: { 'x-token': tok } }, `/api/r/${room}/ws?k=${tok}`)
-  const err = liveErr?.message
+export default function Storyteller({ meta }) {
+  const [s, setS] = useState(null)
+  const [initErr, setInitErr] = useState(null)
   const [toast, setToast] = useState(null)
   const [busy, setBusy] = useState(false)
   const [sel, setSel] = useState([])
   const [mode, setMode] = useState(null) // 白天：nominate / slayer
   const [sheet, setSheet] = useState(null)
+  const [showCard, setShowCard] = useState(null)
   const [tab, setTab] = useState('step')
-  const [showSolver, setShowSolver] = useState(true)
-  const [solve, setSolve] = useState(null)
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('botc_theme') === 'day' ? 'day' : 'night' } catch { return 'night' } })
-  const [links, setLinks] = useState(false)
-  const [plan, setPlan] = useState({}) // 推荐方案里后续信息位的预填 {座位: 信息}
+  const [plan, setPlan] = useState({}) // 推荐方案后续信息位预填 {座位: 信息}
   const [veiled, setVeiled] = useState(false)
-  const [guard, setGuard] = useState(true)
   const [confirmNew, setConfirmNew] = useState(false)
+  const uploadedOver = useRef(false)
   const toastTimer = useRef(null)
 
   const say = useCallback((msg) => {
@@ -53,58 +33,104 @@ function StorytellerRoom({ meta, room, tok, k }) {
     toastTimer.current = setTimeout(() => setToast(null), 3500)
   }, [])
 
+  // 启动时从 localStorage 恢复上次未结束的对局
   useEffect(() => {
-    document.title = `说书人 · 房间 ${room} · 钟楼魔典`
-    if (k) history.replaceState(null, '', `#/r/${room}/st`) // 令牌已保存，地址栏不再显示
-  }, [k, room])
+    document.title = '钟楼魔典 · 血染钟楼说书人助手'
+    const saved = loadEvents()
+    req('/api/state', { events: saved })
+      .then((d) => setS(d))
+      .catch(() => {
+        saveEvents([])
+        req('/api/state', { events: [] }).then(setS).catch((e) => setInitErr(e.message))
+      })
+  }, [])
 
-  const apply = (d) => { setS(d); setSel([]); setMode(null) }
-
-  async function call(path, body) {
-    setBusy(true)
-    try { apply(await api(path, body)); return true } catch (e) { say(e.message); return false } finally { setBusy(false) }
-  }
-  const send = (ev) => call('/api/st/event', ev)
-  const sendMany = (evs) => call('/api/st/events', evs)
-  const undo = () => call('/api/st/undo', {})
-
-  // 好人视角概率：每次状态变化后后台刷新
-  const nEvents = s?.events?.length
-  useEffect(() => {
-    if (!showSolver || !s || s.phase === 'setup') return
-    let live = true
-    api('/api/st/solve').then((r) => live && setSolve(r)).catch(() => live && setSolve(null))
-    return () => { live = false }
-  }, [nEvents, showSolver]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // 默认和首页、玩家页同一套暗色；白天 / 夜晚用背景的光来区分（白天烛光暖色，夜晚冷紫）。羊皮纸浅色可以手动切。
   const night = theme === 'night'
-  const phase = s?.phase
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try { localStorage.setItem('botc_theme', theme) } catch { /* 隐私模式 */ }
   }, [theme])
 
-  // 防偷看：切出页面或 30 秒无操作就遮住魔典
+  // 切出页面自动遮住魔典（取消 30s 强制定时干扰，随时可点顶部一键遮罩）
   useEffect(() => {
-    if (!guard) return
-    let t = setTimeout(() => setVeiled(true), IDLE_MS)
-    const poke = () => { clearTimeout(t); t = setTimeout(() => setVeiled(true), IDLE_MS) }
-    const vis = () => document.hidden && setVeiled(true)
-    const evs = ['pointerdown', 'keydown', 'wheel']
-    evs.forEach((e) => addEventListener(e, poke))
+    const vis = () => { if (document.hidden) setVeiled(true) }
     document.addEventListener('visibilitychange', vis)
-    return () => { clearTimeout(t); evs.forEach((e) => removeEventListener(e, poke)); document.removeEventListener('visibilitychange', vis) }
-  }, [guard])
+    return () => document.removeEventListener('visibilitychange', vis)
+  }, [])
 
-  if (liveErr && !s) {
-    const gone = liveErr.status === 404
-    return (
-      <Splash title={gone ? `没有房间 ${room}` : liveErr.status === 403 ? '说书人链接已失效' : '连不上服务器'}>
-        <p>{gone ? '房间太久没人用，已经被清理了。' : liveErr.status === 403 ? '请用完整的说书人链接重新打开。' : '检查一下网络，页面会自动重试。'}</p>
-        <a className="btn" href="#/">回首页</a>
-      </Splash>
-    )
+  // 对局结束时自动异步归档到数据湖
+  useEffect(() => {
+    if (s?.phase === 'over' && !uploadedOver.current && s.events?.length > 1) {
+      uploadedOver.current = true
+      telemetry('/api/telemetry/game', { events: s.events, meta: { reason: 'over' } })
+    }
+  }, [s?.phase, s?.events])
+
+  function applyState(d) {
+    saveEvents(d.events || [])
+    setS(d)
+    setSel([])
+    setMode(null)
+  }
+
+  async function send(ev) {
+    setBusy(true)
+    try {
+      const d = await req('/api/apply', { events: s.events || [], event: ev })
+      applyState(d)
+      return true
+    } catch (e) {
+      say(e.message)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function undo() {
+    if (!s?.events || s.events.length <= 1) return
+    setBusy(true)
+    try {
+      const prev = s.events.slice(0, -1)
+      const d = await req('/api/state', { events: prev })
+      applyState(d)
+    } catch (e) {
+      say(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function newGame() {
+    if (s?.events?.length > 1 && !uploadedOver.current) {
+      telemetry('/api/telemetry/game', { events: s.events, meta: { reason: 'reset' } })
+    }
+    setConfirmNew(false)
+    setPlan({})
+    setShowCard(null)
+    uploadedOver.current = false
+    resetGameId()
+    saveEvents([])
+    const d = await req('/api/state', { events: [] })
+    applyState(d)
+  }
+
+  // 逐个全屏亮屏发身份（1 -> n 号）
+  function startDealCards(startSeat = 1) {
+    if (!s || s.phase === 'setup') return
+    const showSeat = (x) => {
+      setShowCard({
+        type: 'role',
+        seat: x,
+        onNext: x < s.n ? () => showSeat(x + 1) : null,
+        nextLabel: x < s.n ? `下一位（${x + 1} 号）` : null,
+      })
+    }
+    showSeat(startSeat)
+  }
+
+  if (initErr && !s) {
+    return <Splash title="连不上服务器"><p>{initErr}</p></Splash>
   }
   if (!s) return <Splash loading />
 
@@ -139,23 +165,20 @@ function StorytellerRoom({ meta, room, tok, k }) {
   const header = (
     <header className="top">
       <div className="title">
-        <a href="#/" title="回首页" aria-label="回首页"><Logo size={26} /></a>
+        <Logo size={26} />
         {s.phase === 'setup' ? '准备开局' : s.phase === 'over' ? '游戏结束'
           : `第 ${s.day} ${s.phase === 'night' ? '夜' : '天'}`}
         {s.phase !== 'setup' && <span className="sub">存活 {s.alive.length}/{s.n}</span>}
-        <span className="sub">房间 <span className="room-big">{s.room}</span>{s.phase !== 'setup' && s.online.length > 0 ? ` · 在线 ${s.online.filter((x) => x <= s.n).length}/${s.n}` : ''}</span>
-        {!connected && <span className="sub off" role="status">连接断开，正在重连…</span>}
       </div>
       <div className="tools">
+        {s.phase !== 'setup' && <button className="ghost" onClick={() => startDealCards(1)} title="逐个全屏亮屏给玩家看身份"><Icon name="eye" size={16} />逐个发身份</button>}
         {s.phase !== 'setup' && <button className="ghost" onClick={undo} disabled={busy || s.events.length <= 1} title="撤销上一步"><Icon name="undo" size={16} />撤销</button>}
-        {s.phase !== 'setup' && <button className={'ghost' + (showSolver ? ' on' : '')} onClick={() => setShowSolver((v) => !v)} title="好人视角下每个座位是恶魔的概率">好人视角</button>}
-        <button className="ghost" onClick={() => setLinks(true)}><Icon name="link" size={16} />邀请</button>
+        {s.phase !== 'setup' && <button className="ghost" onClick={() => setVeiled(true)} title="一键遮住魔典，防止旁人偷看"><Icon name="shield" size={16} />遮住魔典</button>}
         <button className="ghost" onClick={() => setTheme(night ? 'day' : 'night')} title="切换暗色 / 浅色（羊皮纸）界面">
           <Icon name={night ? 'moon' : 'sun'} size={16} />{night ? '暗色' : '浅色'}
         </button>
-        <button className={'ghost' + (guard ? ' on' : '')} onClick={() => setGuard((g) => !g)} title="防偷看：切出页面或 30 秒无操作就遮住魔典" aria-pressed={guard}><Icon name="shield" size={16} />防偷看</button>
         {s.phase !== 'setup' && (confirmNew
-          ? <button className="danger" onClick={async () => { setConfirmNew(false); setPlan({}); setSolve(null); await call('/api/st/new', {}) }}>再点一次确认</button>
+          ? <button className="danger" onClick={newGame}>再点一次确认</button>
           : <button className="ghost" onClick={() => { setConfirmNew(true); setTimeout(() => setConfirmNew(false), 3000) }}>新开一局</button>)}
       </div>
     </header>
@@ -163,23 +186,20 @@ function StorytellerRoom({ meta, room, tok, k }) {
 
   let body
   if (s.phase === 'setup') {
-    body = <Setup meta={meta} send={send} busy={busy} lobby={s.lobby} size={s.meta?.seats}
-      onSize={(k) => api('/api/st/meta', { seats: k }).catch((e) => say(e.message))} kick={(x) => call('/api/st/kick', { seat: x })} invite={() => setLinks(true)} />
+    body = <Setup meta={meta} send={send} busy={busy} />
   } else {
-    const panel = tab === 'board' ? <Board meta={meta} s={s} sendMany={sendMany} openSeat={setSheet} />
-      : tab === 'log' ? <Log meta={meta} s={s} />
-        : s.phase === 'night' ? <NightStep meta={meta} s={s} sel={sel} setSel={setSel} send={send} busy={busy} plan={plan} setPlan={setPlan} say={say} wake={() => call('/api/st/wake', {})} />
-            : s.phase === 'day' ? <DayPanel key={s.current ?? 'free'} meta={meta} s={s} sel={sel} setSel={setSel} mode={mode} setMode={setMode} send={send} call={call} busy={busy} skew={skew} />
-            : <Over meta={meta} s={s} />
+    const panel = tab === 'log' ? <Log meta={meta} s={s} />
+      : s.phase === 'night' ? <NightStep meta={meta} s={s} sel={sel} setSel={setSel} send={send} busy={busy} plan={plan} setPlan={setPlan} say={say} onShow={setShowCard} />
+        : s.phase === 'day' ? <DayPanel key={s.current ?? 'free'} meta={meta} s={s} sel={sel} setSel={setSel} mode={mode} setMode={setMode} send={send} busy={busy} />
+          : <Over meta={meta} s={s} />
     body = (
       <main className="layout">
-        <Ring meta={meta} s={s} sel={sel} solve={showSolver && s.phase !== 'over' ? solve : null} onClick={clickSeat} onLong={setSheet}
-          voting={s.phase === 'day' && s.current != null} skew={skew} />
+        <Ring meta={meta} s={s} sel={sel} onClick={clickSeat} onLong={setSheet}
+          voting={s.phase === 'day' && s.current != null} />
         <aside className="panel">
           <nav className="tabs">
             <button className={tab === 'step' ? 'on' : ''} onClick={() => setTab('step')}>{s.phase === 'over' ? '结果' : '当前步骤'}</button>
-            <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>信息板</button>
-            <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>记录</button>
+            <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>操作记录</button>
           </nav>
           {panel}
         </aside>
@@ -189,11 +209,12 @@ function StorytellerRoom({ meta, room, tok, k }) {
 
   return (
     <div className={'app' + (veiled ? ' veiled' : '')}>
-      <PhaseCurtain phase={phase} day={s.day} />
+      <PhaseCurtain phase={s.phase} day={s.day} />
       {header}
       {body}
-      {sheet && <SeatSheet meta={meta} s={s} seat={sheet} send={send} sendMany={sendMany} close={() => setSheet(null)} />}
-      {links && <Links s={s} close={() => setLinks(false)} kick={(x) => call('/api/st/kick', { seat: x })} />}
+      <footer className="foot-note">暗流涌动线下电子魔典 · 对局与推荐记录将匿名保存，用于改进 AI 说书人助手</footer>
+      {sheet && <SeatSheet meta={meta} s={s} seat={sheet} onShowRole={(x) => setShowCard({ type: 'role', seat: x })} close={() => setSheet(null)} />}
+      {showCard && <ShowCard meta={meta} s={s} card={showCard} close={() => setShowCard(null)} />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {veiled && <button className="veil" onClick={() => setVeiled(false)}><Icon name="shield" size={40} />魔典已遮住，点一下继续</button>}
     </div>
@@ -219,38 +240,7 @@ function Over({ meta, s }) {
       <ul className="reveal">
         {Object.entries(s.roles).map(([x, r]) => <li key={x}>{seatName(s.names, +x)}：<b className={meta.roles[r].team}>{cn(meta, r)}</b>{r === 'drunk' ? `（以为是${cn(meta, s.drunk_as)}）` : ''}</li>)}
       </ul>
-      <p className="muted">判错了可以撤销最后一步接着玩。点“新开一局”会保留所有人的座位，重新发身份。</p>
-      <RecReview meta={meta} s={s} />
+      <p className="muted">判错了可以撤销最后一步接着玩。点顶部「新开一局」重新发牌。</p>
     </div>
-  )
-}
-
-const INTENT_CN = { balance: '平衡', frame: '诬陷', protect: '保护恶魔', help: '给好人甜头' }
-
-// 复盘：每次推荐的意图、模型、最后给出的信息
-function RecReview({ meta, s }) {
-  const recs = s.recs || []
-  const asked = recs.filter((r) => r.candidates)
-  if (!asked.length) return null
-  const chosen = Object.fromEntries(recs.filter((r) => r.chosen).map((r) => [r.event_index, r.chosen]))
-  return (
-    <details className="review" open>
-      <summary>推荐复盘（{asked.length} 次）</summary>
-      <ol>
-        {asked.map((r, i) => {
-          const given = s.events.slice(r.event_index).find((e) => e.t === 'step' && e.info)
-          const c = chosen[r.event_index]
-          const it = r.intent || {}
-          return (
-            <li key={i}>
-              <b>{INTENT_CN[it.kind] || it.kind}{it.seat ? ` ${it.seat}号` : ''}</b>{it.text ? `「${it.text}」` : ''}
-              <span className="tag">{meta.models[r.model] || '搜索'}</span>
-              {c ? <span className="tag model">{c.index >= 0 ? `采用第 ${c.index + 1} 张` : '采用手动方案'}</span> : <span className="tag">未采用卡片</span>}
-              {given && <div className="muted small">实际给出：{eventText(meta, given, s.names)}</div>}
-            </li>
-          )
-        })}
-      </ol>
-    </details>
   )
 }
