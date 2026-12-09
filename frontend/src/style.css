@@ -1024,3 +1024,46 @@ button.danger {
   letter-spacing: 0.14em;
   font-family: var(--serif);
 }
+
+
+/* 鎏金线描纹章（替换原卡通小人） */
+.sigil {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--gold-bright);
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
+}
+:root[data-theme="day"] .sigil {
+  color: var(--gold-dark);
+  filter: none;
+}
+.seat .sigil {
+  width: 46% !important;
+  height: 46% !important;
+  color: #f3dfb0;
+  margin-bottom: 1px;
+}
+:root[data-theme="day"] .seat .sigil {
+  color: var(--team, var(--gold-dark));
+}
+.st-buddy {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+.st-buddy .sigil {
+  padding: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 175, 106, 0.42);
+  background: radial-gradient(circle at 50% 30%, rgba(212, 175, 106, 0.16), rgba(14, 11, 20, 0.7));
+}
+.show-card .sigil {
+  color: var(--gold-bright);
+  padding: 18px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(212, 175, 106, 0.55);
+  background: radial-gradient(circle at 50% 30%, rgba(212, 175, 106, 0.14), rgba(14, 11, 20, 0.8));
+}

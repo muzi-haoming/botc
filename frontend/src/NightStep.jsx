@@ -82,8 +82,7 @@ export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setP
     <div className="step">
       <div className="card">
         <div className="st-buddy">
-          <Companion role="storyteller" mood="awake" size={66} lines={ST_LINES}
-            say={{ target: `拍醒 ${who}，让他指目标。`, info: `准备好后，亮屏给 ${who} 看信息。`, choose: '这一步，由你来决定。', ack: p.seat ? `唤醒 ${who} 亮屏展示。` : '唤醒他们互相认识。' }[p.kind]} />
+          <Companion role={meta.roles[role] ? role : 'storyteller'} size={52} />
           <div>
             <div className="eyebrow">第 {s.day} 夜 · {p.kind === 'info' ? '信息' : p.kind === 'target' ? '行动' : p.kind === 'choose' ? '说书人决定' : '提示'}</div>
             <h2>{p.kind === 'choose' ? '说书人决定' : p.seat ? `唤醒 ${who}` : title}<span className="role-tag">{p.kind === 'choose' ? `${who} · ${title}` : p.seat ? title : ''}</span></h2>
