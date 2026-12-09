@@ -147,7 +147,11 @@ async def api_apply(request: Request):
     if ev.get("t") == "step" and st.phase == "night":
         p = st.pending()
         ev = {**ev, "role": p.get("role"), "seat": p.get("seat")}
+    before_ghost = set(getattr(st, "ghost", ()))
     st.apply(ev)
+    if ev.get("t") == "vote":
+        ghost_voters = sorted(v for v in ev["voters"] if v in before_ghost)
+        ev = {**ev, "ghost_voters": ghost_voters}
     new_events = [*events, ev]
     return state_payload(st, new_events)
 

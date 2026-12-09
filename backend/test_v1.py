@@ -71,6 +71,39 @@ def run():
         assert r.status_code == 200
         events = r.json()["events"]
 
+        # 走完第一夜（3号酒鬼厨师、2号中毒共情者）进入第 1 天，测试投票记录中的 ghost_voters
+        for ev in ({"t": "step", "info": {"number": 0}}, {"t": "step", "info": {"number": 0}}):
+            r = client.post("/api/apply", json={"events": events, "event": ev})
+            assert r.status_code == 200
+            events = r.json()["events"]
+        # 第 1 天处决 5 号（投毒者）
+        for ev in (
+            {"t": "nominate", "by": 1, "target": 5},
+            {"t": "vote", "target": 5, "voters": [1, 2, 3, 4]},
+            {"t": "end_day"},
+        ):
+            r = client.post("/api/apply", json={"events": events, "event": ev})
+            assert r.status_code == 200
+            events = r.json()["events"]
+        assert events[-2]["ghost_voters"] == []  # 第 1 天全员存活，无死者票
+        # 第 2 夜（僧侣保护 1、小恶魔刀 4、共情者给 0）进入第 2 天
+        for ev in (
+            {"t": "step", "targets": [1]},
+            {"t": "step", "targets": [4]},
+            {"t": "step", "info": {"number": 0}},
+        ):
+            r = client.post("/api/apply", json={"events": events, "event": ev})
+            assert r.status_code == 200
+            events = r.json()["events"]
+        # 第 2 天投票：1、2 号活人票 + 5 号死者票
+        r = client.post("/api/apply", json={"events": events, "event": {"t": "nominate", "by": 1, "target": 6}})
+        assert r.status_code == 200
+        events = r.json()["events"]
+        r = client.post("/api/apply", json={"events": events, "event": {"t": "vote", "target": 6, "voters": [5, 1, 2]}})
+        assert r.status_code == 200
+        events = r.json()["events"]
+        assert events[-1]["ghost_voters"] == [5], events[-1]
+
         r = client.post("/api/telemetry/outcome", json={
             "rec_id": rec_out["rec_id"],
             "seat": 1,

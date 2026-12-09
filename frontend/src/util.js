@@ -59,7 +59,12 @@ export function eventText(meta, e, names) {
       return `${who}完成`
     }
     case 'nominate': return `${s(e.by)} 提名 ${s(e.target)}`
-    case 'vote': return `对 ${s(e.target)} 投票：${e.voters.length} 票${e.clock ? '（时钟）' : ''}`
+    case 'vote': {
+      const vs = [...(e.voters || [])].sort((a, b) => a - b)
+      const ghosts = new Set(e.ghost_voters || [])
+      const who = vs.map((x) => (ghosts.has(x) ? `${s(x)}（死者票）` : s(x))).join('、')
+      return `对 ${s(e.target)} 投票：${vs.length} 票${who ? `（${who}）` : ''}`
+    }
     case 'slayer': return `${s(e.by)} 对 ${s(e.target)} 开枪`
     case 'end_day': return '结束白天'
     case 'batch': return `信息板批量录入（${e.events.length} 条）`
