@@ -1,6 +1,6 @@
-import cornerImg from './assets/art/filigree_tl.jpg'
+import cornerImg from './assets/art/filigree_tl.png'
 
-// 高精美术贴图：维多利亚鎏金卷草藤蔓四角装饰（纯黑底 + screen 混合无损融底）
+// 高精透明 PNG：维多利亚鎏金卷草藤蔓四角装饰（真 Alpha 透明通道，零黑边不遮挡）
 export function CornerFiligree() {
   return (
     <span className="filigree" aria-hidden="true">
