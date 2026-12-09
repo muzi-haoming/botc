@@ -233,12 +233,22 @@ function Log({ meta, s }) {
 }
 
 function Over({ meta, s }) {
+  const initRoles = s.events?.[0]?.roles || []
   return (
     <div className={'card over ' + s.winner}>
       <h2>{s.winner === 'good' ? '好人胜利' : '邪恶胜利'}</h2>
       <p>{s.win_reason}</p>
       <ul className="reveal">
-        {Object.entries(s.roles).map(([x, r]) => <li key={x}>{seatName(s.names, +x)}：<b className={meta.roles[r].team}>{cn(meta, r)}</b>{r === 'drunk' ? `（以为是${cn(meta, s.drunk_as)}）` : ''}</li>)}
+        {Object.entries(s.roles).map(([x, r]) => {
+          const orig = initRoles[+x - 1] || r
+          return (
+            <li key={x}>
+              {seatName(s.names, +x)}：<b className={meta.roles[orig].team}>{cn(meta, orig)}</b>
+              {orig === 'drunk' && `（以为是${cn(meta, s.drunk_as)}）`}
+              {orig !== r && `（后成为${cn(meta, r)}）`}
+            </li>
+          )
+        })}
       </ul>
       <p className="muted">判错了可以撤销最后一步接着玩。点顶部「新开一局」重新发牌。</p>
     </div>
