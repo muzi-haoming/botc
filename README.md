@@ -37,17 +37,19 @@ start.bat
 
 启动后打开 `http://127.0.0.1:8000/` 即可使用。
 
-### 方式二：公网 Docker 部署（推荐，自动 HTTPS）
+### 方式二：公网 Docker + Nginx 部署（全容器化 HTTPS）
 
-一台公网服务器（1 核 1G 即可），开放 80 / 443 端口：
+一台公网服务器（宿主机只需安装 Docker），开放 80 / 443 端口：
 
 ```bash
-cp .env.example .env                   # 填写 DOMAIN=你的域名
+git clone https://github.com/muzi-haoming/botc.git /opt/botc
+cd /opt/botc
 cp backend/.env.example backend/.env   # 填写 LLM_API_KEY
-docker compose --profile https up -d --build
+# 将域名 SSL 证书 tatabotc.site_bundle.crt 与 tatabotc.site.key 放入 /opt/botc/nginx/ssl/
+docker compose up -d --build
 ```
 
-- 后端容器默认只绑定 `127.0.0.1:8000`，公网流量全部经由 Caddy 自动 HTTPS 转发，防止绕过 IP 限流。
+- 后端 `botc` 容器仅在 Docker 内网暴露 8000 端口，所有公网流量强制经由 `nginx:1.27-alpine` 容器 80→443 HTTPS 转发，防止伪造 IP 绕过限流。
 - 原始数据湖持久化在 Docker 卷 `lake_data`（`/app/backend/data/lake`），无需数据库。
 - 健康检查：`GET /api/health`。
 
