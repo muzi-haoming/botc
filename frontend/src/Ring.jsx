@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import Icon from './Icon.jsx'
 import Companion from './Companion.jsx'
+import Astrolabe from './Astrolabe.jsx'
 import { cn, STEP_CN, teamOf } from './util.js'
 
 const LONG_MS = 450
@@ -17,6 +18,7 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
   const actor = s.phase === 'night' ? p.seat : null
   return (
     <section className="ring" aria-label="座位圆盘">
+      <Astrolabe />
       <div className="center">
         <Center meta={meta} s={s} />
       </div>

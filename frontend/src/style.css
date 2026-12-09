@@ -719,3 +719,308 @@ html { transition: background-color 1.2s ease; }
   padding: 10px 16px 16px;
   opacity: 0.8;
 }
+
+
+/* =====================================================================
+   风格 A：维多利亚哥特古籍（Classic Victorian Gothic Grimoire）
+   深紫绒面底 + 锻造古铜金双框 + 黄铜天文钟盘 + 暖羊皮纸排版
+   ===================================================================== */
+:root, :root[data-theme="night"] {
+  --bg: #0e0b14;
+  --bg2: #161121;
+  --card: #191325;
+  --ink: #f2e9d8;
+  --muted: #a99bb8;
+  --line: rgba(212, 175, 106, 0.28);
+  --gold: #d4af6a;
+  --gold-bright: #ebd094;
+  --gold-dark: #8e6c30;
+  --accent: #c89f52;
+  --accent-ink: #1b1206;
+  --good: #5f94c9;
+  --good-bg: #172b45;
+  --out: #56aba0;
+  --out-bg: #143233;
+  --minion: #d4824d;
+  --minion-bg: #3b2014;
+  --demon: #c94657;
+  --demon-bg: #3d141e;
+  --sel: #e3c178;
+  --sel-ink: #1b1206;
+  --shadow: 0 2px 6px rgba(0, 0, 0, .55), 0 14px 36px rgba(0, 0, 0, .5);
+}
+
+:root[data-theme="day"] {
+  --bg: #f1e7d2;
+  --bg2: #e7dac0;
+  --card: #faf3e4;
+  --ink: #271e15;
+  --muted: #705f49;
+  --line: rgba(142, 108, 48, 0.34);
+  --gold: #9a742c;
+  --gold-bright: #b98e3a;
+  --gold-dark: #6d4f1a;
+  --accent: #9c303a;
+  --accent-ink: #fbf4e6;
+  --good: #2b598a;
+  --good-bg: #dfe9f4;
+  --out: #227268;
+  --out-bg: #dcefed;
+  --minion: #a34d22;
+  --minion-bg: #f4e2d5;
+  --demon: #9c303a;
+  --demon-bg: #f5dde0;
+  --sel: #b27e1c;
+  --sel-ink: #fff;
+}
+
+/* 顶部古籍栏 */
+.top {
+  background: linear-gradient(180deg, rgba(18, 13, 27, 0.96), rgba(14, 11, 20, 0.9));
+  border-bottom: 1px solid rgba(212, 175, 106, 0.32);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45);
+}
+:root[data-theme="day"] .top {
+  background: linear-gradient(180deg, rgba(250, 243, 228, 0.96), rgba(241, 231, 210, 0.92));
+}
+.title {
+  color: var(--gold-bright);
+  letter-spacing: 0.06em;
+}
+:root[data-theme="day"] .title { color: var(--ink); }
+
+/* 锻造黄金主按钮 + 复古暗金次按钮 */
+button, .btn {
+  border-radius: 8px;
+  border: 1px solid rgba(212, 175, 106, 0.32);
+  background: linear-gradient(180deg, rgba(34, 26, 48, 0.92), rgba(22, 17, 33, 0.96));
+  box-shadow: inset 0 1px 0 rgba(235, 208, 148, 0.08);
+}
+:root[data-theme="day"] button, :root[data-theme="day"] .btn {
+  background: linear-gradient(180deg, #fcf7ec, #efe3ca);
+}
+button:hover:not(:disabled), .btn:hover {
+  border-color: rgba(212, 175, 106, 0.68);
+  box-shadow: 0 0 14px rgba(212, 175, 106, 0.16), inset 0 1px 0 rgba(235, 208, 148, 0.18);
+}
+button.primary, .btn.primary {
+  background: linear-gradient(180deg, #e2c27a 0%, #bd9242 52%, #9e752c 100%);
+  color: #1a1105;
+  border: 1px solid #f0d89d;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  box-shadow: 0 4px 16px rgba(189, 146, 66, 0.32), inset 0 1px 0 rgba(255, 246, 218, 0.65);
+}
+button.primary:hover:not(:disabled), .btn.primary:hover {
+  filter: brightness(1.07);
+  border-color: #f8e5b5;
+  box-shadow: 0 6px 22px rgba(212, 175, 106, 0.45), inset 0 1px 0 rgba(255, 246, 218, 0.8);
+}
+button.ghost, .btn.ghost {
+  background: rgba(25, 19, 37, 0.45);
+  border-color: rgba(212, 175, 106, 0.28);
+}
+:root[data-theme="day"] button.ghost, :root[data-theme="day"] .btn.ghost {
+  background: transparent;
+}
+button.danger {
+  background: linear-gradient(180deg, #c23f4d, #8d222e);
+  border-color: #df6c77;
+  color: #fff;
+}
+
+/* 复古双线烫金卡片 */
+.card {
+  position: relative;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 0%, rgba(44, 33, 64, 0.55), rgba(22, 17, 33, 0.96) 72%);
+  border: 1px solid rgba(212, 175, 106, 0.38);
+  box-shadow: inset 0 0 0 3px rgba(14, 11, 20, 0.55), inset 0 0 0 4px rgba(212, 175, 106, 0.14), var(--shadow);
+  padding: 18px;
+}
+:root[data-theme="day"] .card {
+  background: linear-gradient(180deg, #fcf7ec, #f4ead6);
+  box-shadow: inset 0 0 0 3px rgba(250, 243, 228, 0.8), inset 0 0 0 4px rgba(154, 116, 44, 0.18), var(--shadow);
+}
+.card.inner {
+  background: rgba(14, 11, 20, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(212, 175, 106, 0.14);
+}
+:root[data-theme="day"] .card.inner { background: rgba(231, 218, 192, 0.55); }
+.card h2, .card h3 {
+  color: var(--gold-bright);
+  letter-spacing: 0.04em;
+}
+:root[data-theme="day"] .card h2, :root[data-theme="day"] .card h3 { color: var(--ink); }
+
+/* 面板切换标签 */
+.tabs {
+  border-bottom: 1px solid rgba(212, 175, 106, 0.28);
+  gap: 6px;
+}
+.tabs button {
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--serif);
+  letter-spacing: 0.08em;
+}
+.tabs button.on {
+  border-bottom-color: var(--gold);
+  color: var(--gold-bright);
+  background: linear-gradient(180deg, transparent, rgba(212, 175, 106, 0.1));
+}
+:root[data-theme="day"] .tabs button.on { color: var(--ink); }
+
+/* 黄铜天文钟盘 & 复古金属双环座位徽章 */
+.ring::before, .ring::after { display: none; }
+.astrolabe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.center .big {
+  color: var(--gold-bright);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+  letter-spacing: 0.05em;
+}
+:root[data-theme="day"] .center .big { color: var(--ink); text-shadow: none; }
+
+.seat {
+  border: 2px solid var(--gold);
+  box-shadow:
+    inset 0 0 0 2.5px rgba(14, 11, 20, 0.72),
+    inset 0 0 0 4px color-mix(in srgb, var(--team, var(--gold)) 55%, transparent),
+    0 6px 18px rgba(0, 0, 0, 0.65);
+}
+.seat.townsfolk { background: radial-gradient(circle at 38% 28%, #274870, #132238 76%); border-color: #7ea8d4; }
+.seat.outsider { background: radial-gradient(circle at 38% 28%, #215855, #102a2b 76%); border-color: #72c2b6; }
+.seat.minion { background: radial-gradient(circle at 38% 28%, #63341d, #2d160c 76%); border-color: #d98d59; }
+.seat.demon { background: radial-gradient(circle at 38% 28%, #6e1e2b, #2e0d14 76%); border-color: #d85a6a; }
+:root[data-theme="day"] .seat.townsfolk { background: radial-gradient(circle at 38% 28%, #edf4fb, #d2e2f2 78%); }
+:root[data-theme="day"] .seat.outsider { background: radial-gradient(circle at 38% 28%, #eaf7f5, #cbe8e4 78%); }
+:root[data-theme="day"] .seat.minion { background: radial-gradient(circle at 38% 28%, #fbf0e8, #efd5c3 78%); }
+:root[data-theme="day"] .seat.demon { background: radial-gradient(circle at 38% 28%, #fbecef, #efc9cf 78%); }
+
+.seat .num {
+  top: -7px;
+  left: -5px;
+  background: linear-gradient(180deg, #ebd094, #a98137);
+  color: #1a1105;
+  border: 1px solid #f7e4b6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.seat .role {
+  color: #f6eedf;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+:root[data-theme="day"] .seat .role { color: var(--team); text-shadow: none; }
+.seat .name {
+  color: rgba(242, 233, 216, 0.78);
+}
+:root[data-theme="day"] .seat .name { color: var(--muted); }
+.seat.actor {
+  border-color: #f4db9c;
+  box-shadow:
+    0 0 0 3px rgba(235, 208, 148, 0.85),
+    0 0 26px rgba(212, 175, 106, 0.65),
+    0 8px 20px rgba(0, 0, 0, 0.7);
+}
+.seat.selected {
+  border-color: #fff0c4;
+  box-shadow:
+    0 0 0 3px #f4db9c,
+    0 0 28px rgba(235, 208, 148, 0.75);
+}
+.seat .marks i {
+  border: 1px solid rgba(235, 208, 148, 0.75);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+}
+
+/* 首页：维多利亚古籍门脸 */
+.home-top {
+  border-bottom: 1px solid rgba(212, 175, 106, 0.22);
+}
+.brand {
+  color: var(--gold-bright);
+  letter-spacing: 0.14em;
+}
+.hero h1 {
+  background: linear-gradient(180deg, #faf1de 10%, #d4af6a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+.omen {
+  color: var(--gold);
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+}
+.demo::before {
+  background: radial-gradient(closest-side, rgba(212, 175, 106, 0.18), rgba(184, 59, 75, 0.08) 55%, transparent);
+}
+.band {
+  border-top: 1px solid rgba(212, 175, 106, 0.22);
+}
+.band > h2 {
+  color: var(--gold-bright);
+  letter-spacing: 0.08em;
+}
+.steps li {
+  background: radial-gradient(circle at 50% 0%, rgba(44, 33, 64, 0.45), rgba(22, 17, 33, 0.85) 80%);
+  border: 1px solid rgba(212, 175, 106, 0.28);
+  border-radius: 10px;
+  padding: 20px;
+  box-shadow: inset 0 0 0 3px rgba(14, 11, 20, 0.5), inset 0 0 0 4px rgba(212, 175, 106, 0.1);
+}
+.steps li::before {
+  content: counter(step, upper-roman);
+  font-size: 1.9rem;
+  color: var(--gold);
+  margin-bottom: 10px;
+  letter-spacing: 0.1em;
+}
+.helps > div {
+  border-left: 2px solid rgba(212, 175, 106, 0.42);
+  padding-left: 16px;
+}
+.helps dt { color: var(--gold-bright); }
+
+/* AI 推荐卡片 */
+.cand {
+  background: rgba(14, 11, 20, 0.65);
+  border: 1px solid rgba(212, 175, 106, 0.34);
+  border-radius: 10px;
+  padding: 14px;
+}
+:root[data-theme="day"] .cand { background: rgba(250, 243, 228, 0.9); }
+
+/* 全屏亮屏展示卡：黑金古籍仪式感 */
+.show-card {
+  background: radial-gradient(circle at 50% 30%, #191326 0%, #09070e 78%);
+}
+.show-card-inner {
+  padding: 36px 28px;
+  border-radius: 14px;
+  border: 1px solid rgba(212, 175, 106, 0.52);
+  background: rgba(14, 11, 20, 0.88);
+  box-shadow:
+    inset 0 0 0 4px rgba(14, 11, 20, 0.9),
+    inset 0 0 0 5px rgba(212, 175, 106, 0.22),
+    0 24px 70px rgba(0, 0, 0, 0.85);
+}
+.show-big {
+  color: #f7eedb;
+  letter-spacing: 0.06em;
+}
+.show-card .eyebrow {
+  color: var(--gold);
+  letter-spacing: 0.14em;
+  font-family: var(--serif);
+}

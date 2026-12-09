@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { loadEvents, resetGameId, saveEvents } from './api.js'
 import Icon, { Logo } from './Icon.jsx'
 import Companion from './Companion.jsx'
+import Astrolabe from './Astrolabe.jsx'
 import { teamOf } from './util.js'
 
 const STEPS = [
@@ -113,6 +114,7 @@ function GrimoireDemo({ meta }) {
     <div className="demo" aria-hidden="true">
       <div className="dial" />
       <div className="ring">
+        <Astrolabe />
         <div className="center">
           <Icon name={ph.icon} size={28} className={ph.icon} />
           <div className="big">{ph.title}</div>
