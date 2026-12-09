@@ -17,14 +17,22 @@ function seatPos(i, n, rx = 41.5, ry = 41.5) {
 export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
   const n = s.n
   const p = s.pending || {}
-  const actor = s.phase === 'night' ? p.seat : null
-  const focusSeat = actor || (s.phase === 'day' ? s.current : null) || (sel.length === 1 ? sel[0] : null)
+  // 计算当前轮到的座位（包含首夜爪牙互认、恶魔互认与常规单人步骤）
+  let activeSeats = []
+  if (s.phase === 'night') {
+    if (p.seat) activeSeats = [p.seat]
+    else if (p.role === 'demon_info') activeSeats = Object.entries(s.roles).filter(([, r]) => r === 'imp').map(([x]) => +x)
+    else if (p.role === 'minion_info') activeSeats = Object.entries(s.roles).filter(([, r]) => teamOf(meta, r) === 'minion').map(([x]) => +x)
+  }
+  const focusSeat = activeSeats[0] || (s.phase === 'day' ? s.current : null) || (sel.length ? sel[sel.length - 1] : null)
   const handAngle = focusSeat ? ((focusSeat - 1) / n) * 360 : null
+  const lastSel = sel.length ? sel[sel.length - 1] : null
+  const subAngle = lastSel && lastSel !== focusSeat ? ((lastSel - 1) / n) * 360 : null
   return (
     <section className="ring-stage ornate-box" aria-label="座位圆盘">
       <CornerFiligree />
       <div className="ring">
-        <Astrolabe angle={handAngle} />
+        <Astrolabe angle={handAngle} subAngle={subAngle} />
         {s.phase === 'over' && (
           <div className="center-banner">
             <div className={'big ' + s.winner}>{s.winner === 'good' ? '好人胜利' : '邪恶胜利'}</div>
@@ -38,7 +46,7 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
           return (
             <Seat key={x} x={x} meta={meta} s={s}
               style={{ ...pos, '--tok-img': `url(${tok})` }}
-              selected={sel.includes(x)} actor={actor === x}
+              selected={sel.includes(x)} actor={activeSeats.includes(x)}
               option={p.kind === 'choose' && p.options?.includes(x)} voting={voting}
               onClick={onClick} onLong={onLong} small={n > 10} />
           )
