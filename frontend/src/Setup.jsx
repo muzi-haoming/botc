@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cn, isEvil, randomDeal, TEAM_CN } from './util.js'
 import Icon from './Icon.jsx'
-import Companion, { ST_LINES } from './Companion.jsx'
+import Companion from './Companion.jsx'
+import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
+
+const EDITIONS = [
+  { id: 'tb', cn: '暗流涌动', en: 'Trouble Brewing', desc: '经典入门剧本，5–15 人', ready: true },
+  { id: 'bmr', cn: '黯月初升', en: 'Bad Moon Rising', desc: '死亡与复活的博弈', ready: false },
+  { id: 'snv', cn: '梦殒春宵', en: 'Sects & Violets', desc: '疯狂与信息反转', ready: false },
+]
 
 const NAME_KEY = 'botc_local_names'
 const SIZE_KEY = 'botc_local_size'
@@ -61,14 +68,38 @@ export default function Setup({ meta, send, busy }) {
 
   return (
     <main className="setup">
-      <div className="card">
+      <div className="card ornate-box setup-card">
+        <CornerFiligree />
         <div className="st-buddy">
-          <Companion role="storyteller" size={66} lines={ST_LINES} say="选好人数发牌，开局后可直接亮屏逐个发身份。" />
+          <Companion role="storyteller" size={56} />
           <div>
-            <h2>暗流涌动 · 开局设置</h2>
-            <p className="muted small">线下单机魔典：开局后点顶部「逐个发身份」即可全屏亮给每位玩家看。</p>
+            <h2>新开一局 · 选择官方剧本</h2>
+            <p className="muted small">开局后点顶部「逐个发身份」，即可全屏亮屏依次向玩家发牌。</p>
           </div>
         </div>
+        <OrnamentDivider />
+
+        <div className="edition-grid" role="radiogroup" aria-label="选择官方剧本">
+          {EDITIONS.map((ed) => (
+            <button
+              key={ed.id}
+              type="button"
+              className={'edition-card' + (ed.ready ? ' active' : ' soon')}
+              disabled={!ed.ready}
+              aria-checked={ed.ready}
+              role="radio"
+            >
+              <div className="row between">
+                <span className="edition-cn">{ed.cn}</span>
+                <span className={'tag ' + (ed.ready ? 'ready' : 'soon')}>{ed.ready ? '当前版本' : '敬请期待'}</span>
+              </div>
+              <div className="edition-en">{ed.en}</div>
+              <div className="edition-desc">{ed.desc}</div>
+            </button>
+          ))}
+        </div>
+
+        <hr />
         <div className="row wrap">
           <label>人数
             <select value={n} onChange={(e) => resize(+e.target.value)}>

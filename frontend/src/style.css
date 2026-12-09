@@ -1479,3 +1479,70 @@ button.seat.medallion.small, .seat.medallion.small {
 .helps > div.help-card {
   padding-left: 20px;
 }
+
+
+/* 新开一局 · 官方剧本选择卡片 */
+.setup-card {
+  padding: 24px 24px 28px;
+}
+.edition-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0 18px;
+}
+@media (max-width: 720px) {
+  .edition-grid { grid-template-columns: 1fr; }
+}
+.edition-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  min-height: 0;
+  background: radial-gradient(circle at 50% 0%, rgba(44, 33, 64, 0.55), rgba(16, 12, 24, 0.9) 85%);
+  border: 1px solid rgba(212, 175, 106, 0.25);
+}
+.edition-card .row { margin: 0; }
+.edition-card.active {
+  border-color: var(--gold-bright);
+  box-shadow: inset 0 0 0 1px rgba(235, 208, 148, 0.35), 0 0 20px rgba(212, 175, 106, 0.18);
+}
+.edition-card.soon {
+  opacity: 0.52;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+.edition-cn {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  letter-spacing: 0.06em;
+}
+.edition-card.soon .edition-cn { color: var(--muted); }
+.edition-en {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.edition-desc {
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.tag.ready {
+  color: #1a1105;
+  background: linear-gradient(180deg, #ebd094, #c19442);
+  border-color: #f6e2ae;
+  font-weight: 700;
+}
+.tag.soon {
+  color: var(--muted);
+  border-color: rgba(212, 175, 106, 0.28);
+}
