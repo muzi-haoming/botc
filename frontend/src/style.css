@@ -1188,3 +1188,192 @@ button.primary, .btn.primary {
 button, .btn {
   border-radius: 6px;
 }
+
+
+/* =====================================================================
+   高精美术贴图融合层（1:1 对齐风格 A 维多利亚哥特概念图）
+   ===================================================================== */
+/* 左侧魔典画框舞台 */
+.ring-stage {
+  position: sticky;
+  top: 66px;
+  padding: 26px 22px 30px;
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 48%, rgba(28, 20, 44, 0.55), rgba(12, 9, 18, 0.92) 78%);
+  border: 1px solid rgba(212, 175, 106, 0.42);
+  box-shadow: inset 0 0 0 4px rgba(12, 9, 18, 0.8), inset 0 0 0 5px rgba(212, 175, 106, 0.14), 0 18px 46px rgba(0, 0, 0, 0.7);
+}
+@media (max-width: 900px) {
+  .ring-stage { position: relative; top: 0; padding: 18px 12px 24px; }
+}
+.layout > .ring-stage { position: sticky; top: 66px; }
+@media (max-width: 900px) { .layout > .ring-stage { position: relative; top: 0; } }
+
+/* 高精天文钟盘贴图（精准去纯黑边 + 立体投影） */
+.astrolabe-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+  clip-path: circle(48.2% at 50% 50%);
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.85));
+}
+
+/* 结束胜负横幅（仅游戏结束时浮于钟盘中央） */
+.center-banner {
+  position: absolute;
+  inset: 34%;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(14, 11, 20, 0.92) 55%, transparent);
+  pointer-events: none;
+}
+.center-banner .big { font-size: clamp(1.1rem, 2.6vw, 1.6rem); letter-spacing: 0.08em; }
+.center-banner .big.good { color: #7fb4e8; }
+.center-banner .big.evil { color: #e25a6a; }
+
+/* 维多利亚真实鎏金卷草角饰（黑底 screen 无损透明融底） */
+.filigree {
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.filigree img {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  mix-blend-mode: screen;
+  opacity: 0.88;
+  pointer-events: none;
+  user-select: none;
+}
+.filigree .tl { top: 2px; left: 2px; }
+.filigree .tr { top: 2px; right: 2px; transform: scaleX(-1); }
+.filigree .bl { bottom: 2px; left: 2px; transform: scaleY(-1); }
+.filigree .br { bottom: 2px; right: 2px; transform: scale(-1, -1); }
+:root[data-theme="day"] .filigree img {
+  mix-blend-mode: multiply;
+  filter: invert(0.82) sepia(0.8) saturate(1.4) brightness(0.7);
+  opacity: 0.55;
+}
+
+/* 高精做旧黄铜釉面令牌（::before 承载真实金属贴图，互不干扰文字颜色） */
+.seat.medallion {
+  width: 19.2%;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.82);
+  overflow: visible;
+}
+button.seat.medallion.small, .seat.medallion.small {
+  width: 17%;
+}
+.seat.medallion::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-image: var(--tok-img);
+  background-size: 113%;
+  background-position: center;
+  background-repeat: no-repeat;
+  z-index: 0;
+  transition: filter 0.18s, transform 0.18s;
+}
+.seat.medallion.outsider::before { filter: hue-rotate(-26deg) saturate(1.05); }
+.seat.medallion.minion::before { filter: hue-rotate(22deg) brightness(0.96); }
+.seat.medallion > * { position: relative; z-index: 1; }
+
+.seat.medallion .sigil {
+  width: 52% !important;
+  height: 52% !important;
+  margin-top: -4%;
+}
+.demo .seat.medallion .sigil {
+  width: 58% !important;
+  height: 58% !important;
+  margin-top: 0;
+}
+.seat.medallion .role {
+  font-size: clamp(.66rem, 1.35vw, .9rem);
+  color: #f8eed9;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.7);
+  margin-top: -2px;
+}
+/* 玩家姓名像图 1 一样优雅浮于令牌正下方 */
+.seat.medallion .under-name {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 130%;
+  font-size: clamp(.66rem, 1.25vw, .82rem);
+  color: #e8dec8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+  background: rgba(14, 11, 20, 0.68);
+  padding: 1px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.seat.medallion .num {
+  position: absolute;
+  top: -7px;
+  left: -4px;
+  z-index: 3;
+  min-width: 23px;
+  height: 23px;
+  background: radial-gradient(circle at 35% 30%, #4b7ab0, #1e3b5c);
+  color: #f8eed9;
+  border: 1.5px solid #e3c178;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.seat.medallion.minion .num,
+.seat.medallion.demon .num {
+  background: radial-gradient(circle at 35% 30%, #b53a49, #5c141f);
+}
+.seat.medallion .active-pill {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  z-index: 3;
+  font-size: .64rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #f3da96, #c59843);
+  color: #1c1205;
+  border: 1px solid #fff0c4;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+.seat.medallion.actor::before {
+  filter: brightness(1.16) drop-shadow(0 0 14px rgba(235, 208, 148, 0.75));
+}
+.seat.medallion.selected::before {
+  filter: brightness(1.22) drop-shadow(0 0 18px rgba(245, 218, 145, 0.9));
+}
+
+/* 首页右侧演示画框与底部优雅说明 */
+.demo.ornate-box {
+  padding: 26px 26px 18px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 45%, rgba(28, 20, 44, 0.55), rgba(12, 9, 18, 0.92) 78%);
+  border: 1px solid rgba(212, 175, 106, 0.38);
+  box-shadow: inset 0 0 0 4px rgba(12, 9, 18, 0.8), inset 0 0 0 5px rgba(212, 175, 106, 0.12), 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+.demo-caption {
+  text-align: center;
+  margin-top: 14px;
+  font-family: var(--serif);
+  font-size: 0.95rem;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}

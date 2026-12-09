@@ -191,14 +191,14 @@ export default function Companion({ role, veiled, size = 48, className = '' }) {
       <svg viewBox="0 0 48 48" width={size} height={size} fill="none" stroke={`url(#${sid})`}
         strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <defs>
-          <linearGradient id={sid} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#fdf1ca" />
-            <stop offset="50%" stopColor="#e0ba6c" />
-            <stop offset="100%" stopColor="#b58838" />
+          <linearGradient id={sid} gradientUnits="userSpaceOnUse" x1="6" y1="6" x2="42" y2="42">
+            <stop offset="0%" stopColor="#fff4d0" />
+            <stop offset="48%" stopColor="#e3bd6e" />
+            <stop offset="100%" stopColor="#b08230" />
           </linearGradient>
-          <linearGradient id={fid} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#f5dfa0" stopOpacity="0.3" />
-            <stop offset="100%" stopColor="#8e6722" stopOpacity="0.12" />
+          <linearGradient id={fid} gradientUnits="userSpaceOnUse" x1="24" y1="8" x2="24" y2="40">
+            <stop offset="0%" stopColor="#f5dfa0" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="#8e6722" stopOpacity="0.08" />
           </linearGradient>
         </defs>
         {sigils[key]}

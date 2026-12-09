@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { loadEvents, resetGameId, saveEvents } from './api.js'
-import Icon, { Logo } from './Icon.jsx'
+import { Logo } from './Icon.jsx'
 import Companion from './Companion.jsx'
 import Astrolabe from './Astrolabe.jsx'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
-import { teamOf } from './util.js'
+import tokenBlue from './assets/art/token_blue.jpg'
+import tokenRed from './assets/art/token_red.jpg'
+import { isEvil, teamOf } from './util.js'
 
 const STEPS = [
   ['快速开局', '选好人数一键发牌，用全屏亮屏卡片依次向玩家展示身份，30 秒即可进入第一夜。'],
@@ -24,7 +26,7 @@ const DEMO_ROLES = [
   'drunk', 'recluse', 'poisoner', 'imp',
 ]
 
-function seatPos(i, n, rx = 43, ry = 43) {
+function seatPos(i, n, rx = 41.5, ry = 41.5) {
   const a = (i / n) * Math.PI * 2 - Math.PI / 2
   return { left: `${50 + rx * Math.cos(a)}%`, top: `${50 + ry * Math.sin(a)}%` }
 }
@@ -96,43 +98,37 @@ export default function Home({ meta }) {
   )
 }
 
-// 首页右侧：简洁的魔典氛围演示圆盘（不展示具体角色名与规则细节）
-const PHASES = [
-  { icon: 'moon', title: '夜幕降临', sub: '按顺序引导行动' },
-  { icon: 'moon', title: 'AI 信息参谋', sub: '一键生成合规方案' },
-  { icon: 'sun', title: '天亮了', sub: '自由讨论与计票' },
-]
+// 首页右侧：高精美术黄铜天文钟盘 + 真实金属令牌演示（中央完整露出雕花新月齿轮）
+const PHASES = ['夜幕降临 · 按顺序引导行动', 'AI 信息参谋 · 一键生成合规方案', '天亮了 · 自由讨论与计票']
 function GrimoireDemo({ meta }) {
   const n = DEMO_ROLES.length
   const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   const [step, setStep] = useState(0)
   useEffect(() => {
     if (still) return
-    const id = setInterval(() => setStep((x) => (x + 1) % n), 2200)
+    const id = setInterval(() => setStep((x) => (x + 1) % n), 2400)
     return () => clearInterval(id)
   }, [still, n])
-  const ph = PHASES[step % PHASES.length]
   return (
-    <div className="demo" aria-hidden="true">
+    <div className="demo ornate-box" aria-hidden="true">
+      <CornerFiligree />
       <div className="ring">
         <Astrolabe />
-        <div className="center">
-          <Icon name={ph.icon} size={28} className={ph.icon} />
-          <div className="big">{ph.title}</div>
-          <div className="muted">{ph.sub}</div>
-        </div>
         {DEMO_ROLES.map((r, i) => {
-          const { left, top } = seatPos(i, n)
+          const pos = seatPos(i, n)
           const t = teamOf(meta, r)
+          const tok = isEvil(meta, r) ? tokenRed : tokenBlue
           const actor = i === step
           return (
-            <div key={r} className={'seat small ' + t + (actor ? ' actor' : '')} style={{ left, top }}>
+            <div key={r} className={'seat medallion small ' + t + (actor ? ' actor' : '')}
+              style={{ ...pos, '--tok-img': `url(${tok})` }}>
               <span className="num">{i + 1}</span>
-              <Companion still role={r} team={t} mood={actor ? 'awake' : 'idle'} className={actor ? '' : 'calm'} size={48} />
+              <Companion role={r} size={46} />
             </div>
           )
         })}
       </div>
+      <div className="demo-caption">{PHASES[step % PHASES.length]}</div>
     </div>
   )
 }

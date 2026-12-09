@@ -1,12 +1,14 @@
 import { useRef } from 'react'
-import Icon from './Icon.jsx'
 import Companion from './Companion.jsx'
 import Astrolabe from './Astrolabe.jsx'
-import { cn, STEP_CN, teamOf } from './util.js'
+import { CornerFiligree } from './Filigree.jsx'
+import tokenBlue from './assets/art/token_blue.jpg'
+import tokenRed from './assets/art/token_red.jpg'
+import { cn, isEvil, teamOf } from './util.js'
 
 const LONG_MS = 450
 
-function seatPos(i, n, rx = 43, ry = 43) {
+function seatPos(i, n, rx = 41.5, ry = 41.5) {
   const a = (i / n) * Math.PI * 2 - Math.PI / 2
   return { left: `${50 + rx * Math.cos(a)}%`, top: `${50 + ry * Math.sin(a)}%` }
 }
@@ -17,20 +19,29 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
   const p = s.pending || {}
   const actor = s.phase === 'night' ? p.seat : null
   return (
-    <section className="ring" aria-label="座位圆盘">
-      <Astrolabe />
-      <div className="center">
-        <Center meta={meta} s={s} />
+    <section className="ring-stage ornate-box" aria-label="座位圆盘">
+      <CornerFiligree />
+      <div className="ring">
+        <Astrolabe />
+        {s.phase === 'over' && (
+          <div className="center-banner">
+            <div className={'big ' + s.winner}>{s.winner === 'good' ? '好人胜利' : '邪恶胜利'}</div>
+          </div>
+        )}
+        {Array.from({ length: n }, (_, i) => {
+          const x = i + 1
+          const pos = seatPos(i, n)
+          const role = s.roles[x]
+          const tok = isEvil(meta, role) ? tokenRed : tokenBlue
+          return (
+            <Seat key={x} x={x} meta={meta} s={s}
+              style={{ ...pos, '--tok-img': `url(${tok})` }}
+              selected={sel.includes(x)} actor={actor === x}
+              option={p.kind === 'choose' && p.options?.includes(x)} voting={voting}
+              onClick={onClick} onLong={onLong} small={n > 10} />
+          )
+        })}
       </div>
-      {Array.from({ length: n }, (_, i) => {
-        const x = i + 1
-        const style = seatPos(i, n)
-        return (
-          <Seat key={x} x={x} meta={meta} s={s} style={style} selected={sel.includes(x)} actor={actor === x}
-            option={p.kind === 'choose' && p.options?.includes(x)} voting={voting}
-            onClick={onClick} onLong={onLong} small={n > 11} />
-        )
-      })}
     </section>
   )
 }
@@ -57,7 +68,7 @@ function Seat({ x, meta, s, style, selected, actor, option, onClick, onLong, vot
     clearTimeout(timer.current)
     if (!fired.current) onClick(x)
   }
-  const cls = ['seat', teamOf(meta, role), dead && 'dead', selected && 'selected', actor && 'actor', option && 'option',
+  const cls = ['seat', 'medallion', teamOf(meta, role), dead && 'dead', selected && 'selected', actor && 'actor', option && 'option',
     voting && (dead && !s.ghost.includes(x) ? 'novote' : 'canvote'), small && 'small'].filter(Boolean).join(' ')
   return (
     <button className={cls} style={style} onPointerDown={down} onPointerUp={up}
@@ -65,37 +76,13 @@ function Seat({ x, meta, s, style, selected, actor, option, onClick, onLong, vot
       onContextMenu={(e) => { e.preventDefault(); clearTimeout(timer.current); fired.current = true; onLong(x) }}
       aria-label={`${x}号 ${s.names[x - 1]} ${cn(meta, role)}${dead ? ' 已死亡' : ''}`} aria-pressed={selected}>
       <span className="num">{x}</span>
-      <Companion still role={role} team={teamOf(meta, role)} ghost={dead} mood={actor ? 'awake' : 'idle'} className={actor ? '' : 'calm'} size={56} />
+      {actor && <span className="active-pill">行动</span>}
+      <Companion role={role} size={46} />
       <span className="role">{cn(meta, role)}</span>
-      {s.names[x - 1] !== `${x}号` && <span className="name">{s.names[x - 1]}</span>}
+      {s.names[x - 1] !== `${x}号` && <span className="name under-name">{s.names[x - 1]}</span>}
       {marks.length > 0 && (
         <span className="marks">{marks.map(([t, c, title]) => <i key={c} className={c} title={title}>{t}</i>)}</span>
       )}
     </button>
-  )
-}
-
-function Center({ meta, s }) {
-  const p = s.pending || {}
-  if (s.phase === 'over') return <div className={'big ' + s.winner}>{s.winner === 'good' ? '好人胜利' : '邪恶胜利'}</div>
-  if (s.phase === 'night') {
-    const who = p.seat ? `${p.seat}号 · ` : ''
-    const r = p.role ? (meta.roles[p.role] ? cn(meta, p.role) : STEP_CN[p.role]) : ''
-    return (
-      <>
-        <Icon name="moon" size={30} className="moon" />
-        <div className="big">{who}{r}</div>
-        <div className="muted">{{ ack: '确认后继续', target: `选择 ${p.count} 名玩家`, info: '给出信息', choose: '说书人选择' }[p.kind]}</div>
-      </>
-    )
-  }
-  const need = Math.ceil(s.alive.length / 2)
-  const top = Math.max(0, ...Object.values(s.votes || {}))
-  return (
-    <>
-      <Icon name="sun" size={30} className="sun" />
-      <div className="big">{s.current != null ? `对 ${s.current} 号投票` : s.day_closed ? '今天已处决' : '提名与投票'}</div>
-      <div className="muted">处决至少 {need} 票{top ? ` · 当前最高 ${top}` : ''}</div>
-    </>
   )
 }
