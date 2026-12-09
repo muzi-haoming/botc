@@ -165,7 +165,7 @@ export default function Storyteller({ meta }) {
   const header = (
     <header className="top">
       <div className="title">
-        <Logo size={26} />
+        <a href="#/" title="回首页" aria-label="回首页"><Logo size={26} /></a>
         {s.phase === 'setup' ? '准备开局' : s.phase === 'over' ? '游戏结束'
           : `第 ${s.day} ${s.phase === 'night' ? '夜' : '天'}`}
         {s.phase !== 'setup' && <span className="sub">存活 {s.alive.length}/{s.n}</span>}
