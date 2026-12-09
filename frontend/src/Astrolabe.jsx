@@ -1,10 +1,13 @@
-import dialImg from './assets/art/dial.jpg'
+import dialNight from './assets/art/dial.jpg'
+import dialDay from './assets/art/dial_day.jpg'
 
-// 高精美术贴图：维多利亚做旧黄铜机械天文钟盘 + 独立平滑旋转的鎏金主指针 & 绯红副指针
-export default function Astrolabe({ angle = null, subAngle = null }) {
+// 高精美术贴图：夜晚雕花新月钟盘 / 白天雕花太阳钟盘（丝滑淡入淡出切换）+ 独立旋转鎏金主指针 & 绯红副指针
+export default function Astrolabe({ phase = 'night', angle = null, subAngle = null }) {
+  const isDay = phase === 'day'
   return (
     <>
-      <img className="astrolabe-img" src={dialImg} alt="" aria-hidden="true" draggable="false" />
+      <img className={'astrolabe-img night-dial' + (isDay ? ' hidden' : '')} src={dialNight} alt="" aria-hidden="true" draggable="false" />
+      <img className={'astrolabe-img day-dial' + (isDay ? ' show' : '')} src={dialDay} alt="" aria-hidden="true" draggable="false" />
       {subAngle != null && (
         <svg
           className="clock-hand-svg sub-hand"
@@ -47,7 +50,6 @@ export default function Astrolabe({ angle = null, subAngle = null }) {
             </filter>
           </defs>
           <g filter="url(#handGlow)">
-            {/* 维多利亚镂空主指针（带亮金高光，清晰指向当前轮到的座位） */}
             <path
               d="M250 70 L258 122 L253.5 144 C263 151 263 169 253.5 176 L254.5 242 L262 250 L254.5 258 L256 290 L250 304 L244 290 L245.5 258 L238 250 L245.5 242 L246.5 176 C237 169 237 151 246.5 144 L242 122 Z"
               fill="url(#handBrass)"

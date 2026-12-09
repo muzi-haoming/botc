@@ -6,7 +6,7 @@ import Companion, { ST_LINES } from './Companion.jsx'
 import Icon from './Icon.jsx'
 import { cn, seatName, STEP_CN, STEP_HINT } from './util.js'
 
-export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setPlan, say, onShow }) {
+export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan, setPlan, say, onShow }) {
   const p = s.pending
   const key = `${s.events.length}`
   const [info, setInfo] = useState(null)
@@ -45,7 +45,7 @@ export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setP
         adopted: Boolean(recTrack?.adopted),
         edited: Boolean(recTrack?.edited),
         final_info: fullInfo,
-      })
+      }, gid)
       const rest = { ...plan }
       delete rest[p.seat]
       setPlan(rest)
@@ -135,7 +135,7 @@ export default function NightStep({ meta, s, sel, setSel, send, busy, plan, setP
       </div>
 
       {p.kind === 'info' && (
-        <Recommend key={key} meta={meta} s={s} p={p} plan={plan} setPlan={setPlan}
+        <Recommend key={key} meta={meta} s={s} p={p} gid={gid} plan={plan} setPlan={setPlan}
           onUse={(v, track) => { setInfo(v); setRecTrack(track) }} />
       )}
     </div>

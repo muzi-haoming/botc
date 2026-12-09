@@ -32,7 +32,7 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
     <section className="ring-stage ornate-box" aria-label="座位圆盘">
       <CornerFiligree />
       <div className="ring">
-        <Astrolabe angle={handAngle} subAngle={subAngle} />
+        <Astrolabe phase={s.phase} angle={handAngle} subAngle={subAngle} />
         {s.phase === 'over' && (
           <div className="center-banner">
             <div className={'big ' + s.winner}>{s.winner === 'good' ? '好人胜利' : '邪恶胜利'}</div>

@@ -1,11 +1,12 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
+import { createRoom, listRooms } from './api.js'
 import Home from './Home.jsx'
 import Storyteller from './Storyteller.jsx'
 import { Splash } from './ui.jsx'
 
-// 路由：#/ 门脸首页；#/play 说书人魔典
+// 路由：#/ 门脸首页与房间列表；#/room/<房间号> 说书人魔典
 function parseHash() {
   return location.hash.replace(/^#/, '').split('?')[0]
 }
@@ -31,8 +32,17 @@ function App() {
     return () => clearTimeout(t)
   }, [])
 
+  // 兼容旧链接 #/play / #/st：自动跳到最近房间或新建一个房间
+  useEffect(() => {
+    if (path === '/play' || path === '/st') {
+      const latest = listRooms()[0] || createRoom()
+      location.replace(`#/room/${latest.id}`)
+    }
+  }, [path])
+
   if (!meta) return err ? <Splash title="连不上服务器"><p>检查一下网络，页面会自动重试。</p></Splash> : <Splash loading />
-  if (path === '/play' || path === '/st') return <Storyteller meta={meta} />
+  const m = path.match(/^\/room\/([A-Za-z0-9]{6})\/?$/)
+  if (m) return <Storyteller key={m[1].toUpperCase()} meta={meta} roomId={m[1].toUpperCase()} />
   return <Home meta={meta} />
 }
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { clientId, gameId, loadIntent, req, saveIntent } from './api.js'
+import { clientId, loadIntent, req, saveIntent } from './api.js'
 import InfoInput, { complete } from './InfoInput.jsx'
 import { cn, fmtInfo, seatName } from './util.js'
 
@@ -7,7 +7,7 @@ const INTENTS = [
   ['balance', '平衡'], ['frame', '诬陷'], ['protect', '保护恶魔'], ['help', '给好人甜头'],
 ]
 
-export default function Recommend({ meta, s, p, plan, setPlan, onUse }) {
+export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
   const [intent, setIntent] = useState(loadIntent)
   const [loading, setLoading] = useState(false)
   const [res, setRes] = useState(null)
@@ -28,7 +28,7 @@ export default function Recommend({ meta, s, p, plan, setPlan, onUse }) {
         intent,
         exclude,
         client_id: clientId(),
-        game_id: gameId(),
+        game_id: gid || '',
       })
       setRes(r)
       if (r.error) setErr(r.error)

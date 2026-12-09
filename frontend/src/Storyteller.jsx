@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { loadEvents, req, resetGameId, saveEvents, telemetry } from './api.js'
+import { createRoom, getRoom, req, resetRoomGame, saveRoomState, telemetry } from './api.js'
 import Ring from './Ring.jsx'
 import Setup from './Setup.jsx'
 import NightStep from './NightStep.jsx'
@@ -11,8 +11,9 @@ import Icon, { Logo } from './Icon.jsx'
 import { Splash, PhaseCurtain } from './ui.jsx'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
 
-export default function Storyteller({ meta }) {
+export default function Storyteller({ meta, roomId }) {
   const [s, setS] = useState(null)
+  const [gid, setGid] = useState(() => getRoom(roomId)?.gameId || roomId)
   const [initErr, setInitErr] = useState(null)
   const [toast, setToast] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -22,9 +23,9 @@ export default function Storyteller({ meta }) {
   const [showCard, setShowCard] = useState(null)
   const [tab, setTab] = useState('step')
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('botc_theme') === 'day' ? 'day' : 'night' } catch { return 'night' } })
-  const [plan, setPlan] = useState({}) // 推荐方案后续信息位预填 {座位: 信息}
+  const [plan, setPlan] = useState({})
   const [veiled, setVeiled] = useState(false)
-  const [confirmNew, setConfirmNew] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
   const uploadedOver = useRef(false)
   const toastTimer = useRef(null)
 
@@ -34,17 +35,24 @@ export default function Storyteller({ meta }) {
     toastTimer.current = setTimeout(() => setToast(null), 3500)
   }, [])
 
-  // 启动时从 localStorage 恢复上次未结束的对局
+  // 启动时从本地房间列表恢复该房间的事件序列
   useEffect(() => {
-    document.title = '钟楼魔典 · 血染钟楼说书人助手'
-    const saved = loadEvents()
+    document.title = `房间 ${roomId} · 钟楼魔典`
+    const rec = getRoom(roomId)
+    const saved = rec?.events || []
+    if (rec?.gameId) setGid(rec.gameId)
     req('/api/state', { events: saved })
-      .then((d) => setS(d))
-      .catch(() => {
-        saveEvents([])
-        req('/api/state', { events: [] }).then(setS).catch((e) => setInitErr(e.message))
+      .then((d) => {
+        saveRoomState(roomId, d)
+        setS(d)
       })
-  }, [])
+      .catch(() => {
+        req('/api/state', { events: [] }).then((d) => {
+          saveRoomState(roomId, d)
+          setS(d)
+        }).catch((e) => setInitErr(e.message))
+      })
+  }, [roomId])
 
   const night = theme === 'night'
   useEffect(() => {
@@ -52,7 +60,7 @@ export default function Storyteller({ meta }) {
     try { localStorage.setItem('botc_theme', theme) } catch { /* 隐私模式 */ }
   }, [theme])
 
-  // 切出页面自动遮住魔典（取消 30s 强制定时干扰，随时可点顶部一键遮罩）
+  // 切出页面自动遮住魔典
   useEffect(() => {
     const vis = () => { if (document.hidden) setVeiled(true) }
     document.addEventListener('visibilitychange', vis)
@@ -63,12 +71,12 @@ export default function Storyteller({ meta }) {
   useEffect(() => {
     if (s?.phase === 'over' && !uploadedOver.current && s.events?.length > 1) {
       uploadedOver.current = true
-      telemetry('/api/telemetry/game', { events: s.events, meta: { reason: 'over' } })
+      telemetry('/api/telemetry/game', { events: s.events, meta: { reason: 'over', room_id: roomId } }, gid)
     }
-  }, [s?.phase, s?.events])
+  }, [s?.phase, s?.events, roomId, gid])
 
   function applyState(d) {
-    saveEvents(d.events || [])
+    saveRoomState(roomId, d)
     setS(d)
     setSel([])
     setMode(null)
@@ -102,18 +110,25 @@ export default function Storyteller({ meta }) {
     }
   }
 
-  async function newGame() {
+  // 在当前房间重新发牌（覆盖本房间）
+  async function restartHere() {
     if (s?.events?.length > 1 && !uploadedOver.current) {
-      telemetry('/api/telemetry/game', { events: s.events, meta: { reason: 'reset' } })
+      telemetry('/api/telemetry/game', { events: s.events, meta: { reason: 'reset', room_id: roomId } }, gid)
     }
-    setConfirmNew(false)
+    setConfirmReset(false)
     setPlan({})
     setShowCard(null)
     uploadedOver.current = false
-    resetGameId()
-    saveEvents([])
+    const nextGid = resetRoomGame(roomId)
+    setGid(nextGid)
     const d = await req('/api/state', { events: [] })
     applyState(d)
+  }
+
+  // 新建一个独立房间（保留当前局不覆盖，可随时回首页切换或复盘）
+  function openNewRoom() {
+    const nr = createRoom()
+    location.hash = `#/room/${nr.id}`
   }
 
   // 逐个全屏亮屏发身份（1 -> n 号）
@@ -166,9 +181,10 @@ export default function Storyteller({ meta }) {
   const header = (
     <header className="top">
       <div className="title">
-        <a href="#/" title="回首页" aria-label="回首页"><Logo size={26} /></a>
+        <a href="#/" title="回首页查看所有房间" aria-label="回首页"><Logo size={26} /></a>
         {s.phase === 'setup' ? '准备开局' : s.phase === 'over' ? '游戏结束'
           : `第 ${s.day} ${s.phase === 'night' ? '夜' : '天'}`}
+        <span className="sub">房间 <span className="room-big">{roomId}</span></span>
         {s.phase !== 'setup' && <span className="sub">存活 {s.alive.length}/{s.n}</span>}
       </div>
       <div className="tools">
@@ -178,9 +194,10 @@ export default function Storyteller({ meta }) {
         <button className="ghost" onClick={() => setTheme(night ? 'day' : 'night')} title="切换暗色 / 浅色（羊皮纸）界面">
           <Icon name={night ? 'moon' : 'sun'} size={16} />{night ? '暗色' : '浅色'}
         </button>
-        {s.phase !== 'setup' && (confirmNew
-          ? <button className="danger" onClick={newGame}>再点一次确认</button>
-          : <button className="ghost" onClick={() => { setConfirmNew(true); setTimeout(() => setConfirmNew(false), 3000) }}>新开一局</button>)}
+        <button className="ghost" onClick={openNewRoom} title="保留当前房间，开启一个全新房间">新开房间</button>
+        {s.phase !== 'setup' && (confirmReset
+          ? <button className="danger" onClick={restartHere}>确认重开本局</button>
+          : <button className="ghost" onClick={() => { setConfirmReset(true); setTimeout(() => setConfirmReset(false), 3000) }}>重开本局</button>)}
       </div>
     </header>
   )
@@ -190,9 +207,9 @@ export default function Storyteller({ meta }) {
     body = <Setup meta={meta} send={send} busy={busy} />
   } else {
     const panel = tab === 'log' ? <Log meta={meta} s={s} />
-      : s.phase === 'night' ? <NightStep meta={meta} s={s} sel={sel} setSel={setSel} send={send} busy={busy} plan={plan} setPlan={setPlan} say={say} onShow={setShowCard} />
+      : s.phase === 'night' ? <NightStep meta={meta} s={s} gid={gid} sel={sel} setSel={setSel} send={send} busy={busy} plan={plan} setPlan={setPlan} say={say} onShow={setShowCard} />
         : s.phase === 'day' ? <DayPanel key={s.current ?? 'free'} meta={meta} s={s} sel={sel} setSel={setSel} mode={mode} setMode={setMode} send={send} busy={busy} />
-          : <Over meta={meta} s={s} />
+          : <Over meta={meta} s={s} onNewRoom={openNewRoom} onRestart={restartHere} />
     body = (
       <main className="layout">
         <Ring meta={meta} s={s} sel={sel} onClick={clickSeat} onLong={setSheet}
@@ -203,7 +220,7 @@ export default function Storyteller({ meta }) {
             <div className="panel-phase-title">
               {s.phase === 'over' ? '对局结束' : `第 ${s.day} ${s.phase === 'night' ? '夜' : '天'}`}
             </div>
-            <div className="panel-phase-sub">暗流涌动 · {s.n} 人局 · 存活 {s.alive.length} 人</div>
+            <div className="panel-phase-sub">房间 {roomId} · 暗流涌动 · {s.n} 人局 · 存活 {s.alive.length} 人</div>
             <OrnamentDivider />
           </div>
           <nav className="tabs">
@@ -241,7 +258,7 @@ function Log({ meta, s }) {
   )
 }
 
-function Over({ meta, s }) {
+function Over({ meta, s, onNewRoom, onRestart }) {
   const initRoles = s.events?.[0]?.roles || []
   return (
     <div className={'card over ' + s.winner}>
@@ -259,7 +276,11 @@ function Over({ meta, s }) {
           )
         })}
       </ul>
-      <p className="muted">判错了可以撤销最后一步接着玩。点顶部「新开一局」重新发牌。</p>
+      <div className="row wrap">
+        <button className="primary" onClick={onNewRoom}>再来一局（新建房间）</button>
+        <button className="ghost" onClick={onRestart}>在当前房间重开</button>
+      </div>
+      <p className="muted small">判错了可点顶部「撤销」回到上一步；点「再来一局」会保留本局复盘记录并开启全新房间。</p>
     </div>
   )
 }
