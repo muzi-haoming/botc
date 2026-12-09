@@ -1067,3 +1067,124 @@ button.danger {
   border: 1.5px solid rgba(212, 175, 106, 0.55);
   background: radial-gradient(circle at 50% 30%, rgba(212, 175, 106, 0.14), rgba(14, 11, 20, 0.8));
 }
+
+
+/* =====================================================================
+   风格 A 质感精修：绒面暗纹 + 维多利亚四角卷草花纹 + 压铸立体金属徽章
+   ===================================================================== */
+/* 天鹅绒微粒暗纹背景 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+:root[data-theme="day"] body::before { opacity: 0.04; }
+#root { position: relative; z-index: 1; }
+
+/* 四角卷草藤蔓花纹容器 */
+.ornate-box {
+  position: relative;
+}
+.panel.ornate-box {
+  background: radial-gradient(circle at 50% 0%, rgba(36, 26, 54, 0.72), rgba(16, 12, 24, 0.94) 75%);
+  border: 1px solid rgba(212, 175, 106, 0.45);
+  border-radius: 8px;
+  padding: 18px;
+  box-shadow: inset 0 0 0 4px rgba(12, 9, 18, 0.8), inset 0 0 0 5px rgba(212, 175, 106, 0.16), 0 18px 46px rgba(0, 0, 0, 0.65);
+}
+:root[data-theme="day"] .panel.ornate-box {
+  background: linear-gradient(180deg, #faf3e4, #efe2c8);
+  box-shadow: inset 0 0 0 4px rgba(250, 243, 228, 0.85), inset 0 0 0 5px rgba(154, 116, 44, 0.2), 0 12px 30px rgba(60, 40, 10, 0.14);
+}
+.filigree {
+  position: absolute;
+  inset: 5px;
+  pointer-events: none;
+  color: var(--gold);
+  z-index: 2;
+}
+.filigree i {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+.filigree .tl { top: 0; left: 0; }
+.filigree .tr { top: 0; right: 0; transform: scaleX(-1); }
+.filigree .bl { bottom: 0; left: 0; transform: scaleY(-1); }
+.filigree .br { bottom: 0; right: 0; transform: scale(-1, -1); }
+
+/* 标题下方复古菱形分隔饰 */
+.orn-div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gold);
+  margin: 6px 0 16px;
+  max-width: 280px;
+}
+.show-card-inner .orn-div {
+  margin: 2px auto 6px;
+  width: 220px;
+}
+.orn-div > span {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(212, 175, 106, 0.65), transparent);
+}
+
+/* 立体压铸黄铜座位徽章（加大尺寸 + 饱满鎏金浮雕纹章） */
+.seat {
+  width: 18.5%;
+  border: 2.5px solid #d9b569;
+  box-shadow:
+    inset 0 2px 4px rgba(255, 242, 200, 0.28),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.65),
+    0 0 0 2px #2a1c0b,
+    0 0 0 3.5px rgba(212, 175, 106, 0.55),
+    0 8px 22px rgba(0, 0, 0, 0.78);
+}
+button.seat.small, .seat.small { width: 16.2%; }
+.seat.townsfolk { background: radial-gradient(circle at 35% 24%, #3c6b9c, #1d395b 58%, #0e1d30 100%); border-color: #d9b569; }
+.seat.outsider { background: radial-gradient(circle at 35% 24%, #2f7d76, #164443 58%, #0b2223 100%); border-color: #d9b569; }
+.seat.minion { background: radial-gradient(circle at 35% 24%, #944d2a, #4d2312 58%, #240f07 100%); border-color: #d9b569; }
+.seat.demon { background: radial-gradient(circle at 35% 24%, #a82e3f, #5c1420 58%, #2a080f 100%); border-color: #e6c278; }
+
+.seat .sigil {
+  width: 58% !important;
+  height: 58% !important;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75));
+}
+.demo .seat .sigil {
+  width: 64% !important;
+  height: 64% !important;
+}
+.seat .num {
+  top: -8px;
+  left: -6px;
+  min-width: 24px;
+  height: 24px;
+  background: radial-gradient(circle at 35% 30%, #fae6b0, #b88a36 80%);
+  color: #1a1105;
+  border: 1.5px solid #fff0c2;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+
+/* 金属倒角牌匾主按钮 */
+button.primary, .btn.primary {
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ecd08d 0%, #c89d49 48%, #9b7126 100%);
+  border: 1px solid #f8e3ab;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 232, 0.75),
+    inset 0 -2px 3px rgba(74, 48, 8, 0.5),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 0 rgba(255, 245, 212, 0.45);
+}
+button, .btn {
+  border-radius: 6px;
+}

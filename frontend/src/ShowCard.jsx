@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import Companion from './Companion.jsx'
+import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
 import { cn, fmtInfo, seatName, TEAM_CN } from './util.js'
 
 // 线下全屏亮屏展示卡：纯黑遮罩彻底盖住背后魔典，方便直接把平板举给玩家看
@@ -21,8 +22,10 @@ export default function ShowCard({ meta, s, card, close }) {
 
   return (
     <div className="show-card" role="dialog" aria-modal="true" aria-label="全屏展示卡">
-      <div className="show-card-inner">
+      <div className="show-card-inner ornate-box">
+        <CornerFiligree />
         {card.eyebrow && <div className="eyebrow">{card.eyebrow}</div>}
+        <OrnamentDivider />
 
         {card.type === 'role' && roleObj && <>
           <div className="eyebrow">{seatName(s.names, seat)} · 你的身份</div>

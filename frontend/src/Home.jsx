@@ -3,6 +3,7 @@ import { loadEvents, resetGameId, saveEvents } from './api.js'
 import Icon, { Logo } from './Icon.jsx'
 import Companion from './Companion.jsx'
 import Astrolabe from './Astrolabe.jsx'
+import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
 import { teamOf } from './util.js'
 
 const STEPS = [
@@ -53,6 +54,7 @@ export default function Home({ meta }) {
         <section className="hero">
           <div className="hero-text">
             <h1>钟声一响，<br />全镇闭眼</h1>
+            <OrnamentDivider />
             <p className="omen">专为线下《血染钟楼》打造的智能电子魔典。</p>
             <p className="lede">
               无需注册，也不用玩家扫码。说书人只需一台平板或手机，就能清晰控场、自动结算规则，并在关键夜晚获得 AI 信息建议。
@@ -112,7 +114,6 @@ function GrimoireDemo({ meta }) {
   const ph = PHASES[step % PHASES.length]
   return (
     <div className="demo" aria-hidden="true">
-      <div className="dial" />
       <div className="ring">
         <Astrolabe />
         <div className="center">

@@ -9,6 +9,7 @@ import ShowCard from './ShowCard.jsx'
 import { cn, eventText, seatName } from './util.js'
 import Icon, { Logo } from './Icon.jsx'
 import { Splash, PhaseCurtain } from './ui.jsx'
+import { CornerFiligree } from './Filigree.jsx'
 
 export default function Storyteller({ meta }) {
   const [s, setS] = useState(null)
@@ -196,7 +197,8 @@ export default function Storyteller({ meta }) {
       <main className="layout">
         <Ring meta={meta} s={s} sel={sel} onClick={clickSeat} onLong={setSheet}
           voting={s.phase === 'day' && s.current != null} />
-        <aside className="panel">
+        <aside className="panel ornate-box">
+          <CornerFiligree />
           <nav className="tabs">
             <button className={tab === 'step' ? 'on' : ''} onClick={() => setTab('step')}>{s.phase === 'over' ? '结果' : '当前步骤'}</button>
             <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>操作记录</button>
