@@ -1647,6 +1647,17 @@ button.seat.medallion.small, .seat.medallion.small {
 .spy-ring .seat {
   cursor: default;
 }
+.show-card .spy-ring .sigil {
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  width: 50% !important;
+  height: 50% !important;
+}
+.spy-ring .seat.medallion.small {
+  width: 15%;
+}
 .spy-grim-notes {
   display: flex;
   flex-wrap: wrap;
