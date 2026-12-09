@@ -1549,3 +1549,17 @@ button.seat.medallion.small, .seat.medallion.small {
   color: var(--muted);
   border-color: rgba(212, 175, 106, 0.28);
 }
+
+
+/* 轮盘字体：优先方正魏碑_GBK（本机安装即生效），回退本机华文新魏与古籍衬线体 */
+:root, :root[data-theme="night"], :root[data-theme="day"] {
+  --weibei: "方正魏碑_GBK", "方正魏碑简体", "FZWeiBei-S03", "FZWeiBei-S03S", "FZWeiBei-S03T", "STXinwei", "华文新魏", var(--serif);
+}
+.seat .role,
+.seat.medallion .role,
+.seat.medallion .under-name,
+.center-banner .big {
+  font-family: var(--weibei);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
