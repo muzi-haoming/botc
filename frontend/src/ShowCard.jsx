@@ -1,10 +1,17 @@
 import { useEffect } from 'react'
 import Companion from './Companion.jsx'
+import Astrolabe from './Astrolabe.jsx'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
-import { cn, fmtInfo, seatName, TEAM_CN } from './util.js'
+import tokenBlue from './assets/art/token_blue.jpg'
+import tokenRed from './assets/art/token_red.jpg'
+import { cn, fmtInfo, isEvil, seatName, TEAM_CN, teamOf } from './util.js'
+
+function seatPos(i, n, rx = 41.5, ry = 41.5) {
+  const a = (i / n) * Math.PI * 2 - Math.PI / 2
+  return { left: `${50 + rx * Math.cos(a)}%`, top: `${50 + ry * Math.sin(a)}%` }
+}
 
 // 线下全屏亮屏展示卡：纯黑遮罩彻底盖住背后魔典，方便直接把平板举给玩家看
-// card = { type: 'role' | 'info' | 'ack' | 'deal', seat?, role?, info?, note?, bluffs?, evilSeats?, grimoire?, onNext?, nextLabel? }
 export default function ShowCard({ meta, s, card, close }) {
   useEffect(() => {
     const key = (e) => { if (e.key === 'Escape') close() }
@@ -22,7 +29,7 @@ export default function ShowCard({ meta, s, card, close }) {
 
   return (
     <div className="show-card" role="dialog" aria-modal="true" aria-label="全屏展示卡">
-      <div className="show-card-inner ornate-box">
+      <div className={'show-card-inner ornate-box' + (card.grimoire ? ' show-grim-wide' : '')}>
         <CornerFiligree />
         {card.eyebrow && <div className="eyebrow">{card.eyebrow}</div>}
         <OrnamentDivider />
@@ -42,28 +49,58 @@ export default function ShowCard({ meta, s, card, close }) {
         </>}
 
         {card.type === 'ack' && <>
-          <h1 className="show-big">{card.title}</h1>
+          <h1 className={'show-big' + (card.grimoire ? ' show-grim-title' : '')}>{card.title}</h1>
           {card.lines?.map((line, i) => <p key={i} className="show-line">{line}</p>)}
-          {card.grimoire && (
-            <ul className="show-grim">
-              {Object.entries(s.roles).map(([x, r]) => (
-                <li key={x}>
-                  <span className="num">{x}</span>
-                  <span>{s.names[+x - 1]}</span>
-                  <b className={meta.roles[r].team}>{cn(meta, r)}</b>
-                  {r === 'drunk' && <span className="tag">以为{cn(meta, s.drunk_as)}</span>}
-                  {+x === s.poisoned && <span className="tag">毒</span>}
-                  {+x === s.red_herring && <span className="tag">红鲱鱼</span>}
-                </li>
-              ))}
-            </ul>
-          )}
+          {card.grimoire && <SpyGrimoireRing meta={meta} s={s} />}
         </>}
 
         <div className="show-actions">
           {card.onNext && <button className="primary big" onClick={card.onNext}>{card.nextLabel || '下一位'}</button>}
           <button className={card.onNext ? 'ghost big' : 'primary big'} onClick={close}>已看，收起返回魔典</button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+function SpyGrimoireRing({ meta, s }) {
+  const n = s.n
+  const small = n > 10
+  const drunkSeat = Object.entries(s.roles).find(([, r]) => r === 'drunk')?.[0]
+  return (
+    <div className="spy-grim-wrap">
+      <div className="ring spy-ring">
+        <Astrolabe phase={s.phase} />
+        {Array.from({ length: n }, (_, i) => {
+          const x = i + 1
+          const role = s.roles[x]
+          const dead = !s.alive.includes(x)
+          const pos = seatPos(i, n)
+          const tok = isEvil(meta, role) ? tokenRed : tokenBlue
+          const marks = []
+          if (s.poisoned === x) marks.push(['毒', 'poison'])
+          if (s.protected === x) marks.push(['护', 'protect'])
+          if (role === 'drunk') marks.push(['醉', 'drunk'])
+          if (s.red_herring === x) marks.push(['鲱', 'herring'])
+          if (Object.values(s.master || {}).includes(x)) marks.push(['主', 'master'])
+          if (dead && s.ghost.includes(x)) marks.push(['票', 'ghost'])
+          const cls = ['seat', 'medallion', teamOf(meta, role), dead && 'dead', small && 'small'].filter(Boolean).join(' ')
+          return (
+            <div key={x} className={cls} style={{ ...pos, '--tok-img': `url(${tok})` }}>
+              <span className="num">{x}</span>
+              <Companion role={role} size={42} />
+              <span className="role">{cn(meta, role)}</span>
+              {s.names[x - 1] !== `${x}号` && <span className="name under-name">{s.names[x - 1]}</span>}
+              {marks.length > 0 && (
+                <span className="marks">{marks.map(([t, c]) => <i key={c} className={c}>{t}</i>)}</span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <div className="spy-grim-notes">
+        {drunkSeat && <span>酒鬼（{drunkSeat}号）以为自己是 <b>{cn(meta, s.drunk_as)}</b></span>}
+        {s.bluffs?.length > 0 && <span>恶魔伪装：<b>{s.bluffs.map((b) => cn(meta, b)).join('、')}</b></span>}
       </div>
     </div>
   )

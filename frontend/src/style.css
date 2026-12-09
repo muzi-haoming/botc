@@ -1620,3 +1620,41 @@ button.seat.medallion.small, .seat.medallion.small {
 .room-list li a:hover .room-big { color: var(--gold-bright); }
 .room-list .room-st { font-size: 0.86rem; color: var(--muted); flex: 1; }
 .room-list .room-time { font-size: 0.78rem; color: var(--muted); opacity: 0.75; }
+
+
+/* 间谍全屏魔典转盘展示 */
+.show-card-inner.show-grim-wide {
+  max-width: min(740px, 96vw);
+  padding: 20px 22px 22px;
+  max-height: 94dvh;
+  overflow-y: auto;
+  gap: 10px;
+}
+.show-grim-title {
+  font-size: clamp(1.4rem, 3.6vw, 2rem);
+}
+.spy-grim-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.spy-ring {
+  max-width: min(560px, 64dvh, 86vw);
+  margin: 4px auto;
+}
+.spy-ring .seat {
+  cursor: default;
+}
+.spy-grim-notes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.spy-grim-notes b {
+  color: var(--gold-bright);
+}
