@@ -18,11 +18,13 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
   const n = s.n
   const p = s.pending || {}
   const actor = s.phase === 'night' ? p.seat : null
+  const focusSeat = actor || (s.phase === 'day' ? s.current : null) || (sel.length === 1 ? sel[0] : null)
+  const handAngle = focusSeat ? ((focusSeat - 1) / n) * 360 : null
   return (
     <section className="ring-stage ornate-box" aria-label="座位圆盘">
       <CornerFiligree />
       <div className="ring">
-        <Astrolabe />
+        <Astrolabe angle={handAngle} />
         {s.phase === 'over' && (
           <div className="center-banner">
             <div className={'big ' + s.winner}>{s.winner === 'good' ? '好人胜利' : '邪恶胜利'}</div>

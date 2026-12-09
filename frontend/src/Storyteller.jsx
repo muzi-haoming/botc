@@ -9,7 +9,7 @@ import ShowCard from './ShowCard.jsx'
 import { cn, eventText, seatName } from './util.js'
 import Icon, { Logo } from './Icon.jsx'
 import { Splash, PhaseCurtain } from './ui.jsx'
-import { CornerFiligree } from './Filigree.jsx'
+import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
 
 export default function Storyteller({ meta }) {
   const [s, setS] = useState(null)
@@ -199,6 +199,13 @@ export default function Storyteller({ meta }) {
           voting={s.phase === 'day' && s.current != null} />
         <aside className="panel ornate-box">
           <CornerFiligree />
+          <div className="panel-phase-head">
+            <div className="panel-phase-title">
+              {s.phase === 'over' ? '对局结束' : `第 ${s.day} ${s.phase === 'night' ? '夜' : '天'}`}
+            </div>
+            <div className="panel-phase-sub">暗流涌动 · {s.n} 人局 · 存活 {s.alive.length} 人</div>
+            <OrnamentDivider />
+          </div>
           <nav className="tabs">
             <button className={tab === 'step' ? 'on' : ''} onClick={() => setTab('step')}>{s.phase === 'over' ? '结果' : '当前步骤'}</button>
             <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>操作记录</button>

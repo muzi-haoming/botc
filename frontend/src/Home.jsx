@@ -49,12 +49,14 @@ export default function Home({ meta }) {
     <div className="home">
       <header className="home-top">
         <span className="brand"><Logo size={26} />钟楼魔典</span>
-        <a href="#/play">{hasGame ? '继续对局' : '进入魔典'}</a>
+        <a className="btn ghost small" href="#/play">{hasGame ? '继续对局' : '进入魔典'}</a>
       </header>
 
       <main>
-        <section className="hero">
+        <section className="hero ornate-box home-frame">
+          <CornerFiligree />
           <div className="hero-text">
+            <div className="eyebrow home-eyebrow">BLOOD ON THE CLOCKTOWER · GRIMOIRE</div>
             <h1>钟声一响，<br />全镇闭眼</h1>
             <OrnamentDivider />
             <p className="omen">专为线下《血染钟楼》打造的智能电子魔典。</p>
@@ -76,16 +78,22 @@ export default function Home({ meta }) {
         </section>
 
         <section className="band">
-          <h2>三步轻松带完一局</h2>
+          <div className="band-head">
+            <h2>三步轻松带完一局</h2>
+            <OrnamentDivider />
+          </div>
           <ol className="steps">
             {STEPS.map(([t, d]) => <li key={t}><h3>{t}</h3><p>{d}</p></li>)}
           </ol>
         </section>
 
         <section className="band">
-          <h2>为什么选择钟楼魔典</h2>
+          <div className="band-head">
+            <h2>为什么选择钟楼魔典</h2>
+            <OrnamentDivider />
+          </div>
           <dl className="helps">
-            {HELPS.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}
+            {HELPS.map(([t, d]) => <div key={t} className="help-card"><dt>{t}</dt><dd>{d}</dd></div>)}
           </dl>
         </section>
       </main>
@@ -106,19 +114,20 @@ function GrimoireDemo({ meta }) {
   const [step, setStep] = useState(0)
   useEffect(() => {
     if (still) return
-    const id = setInterval(() => setStep((x) => (x + 1) % n), 2400)
+    const id = setInterval(() => setStep((x) => x + 1), 2200)
     return () => clearInterval(id)
-  }, [still, n])
+  }, [still])
+  const activeIdx = step % n
+  const handAngle = (step / n) * 360
   return (
-    <div className="demo ornate-box" aria-hidden="true">
-      <CornerFiligree />
+    <div className="demo" aria-hidden="true">
       <div className="ring">
-        <Astrolabe />
+        <Astrolabe angle={handAngle} />
         {DEMO_ROLES.map((r, i) => {
           const pos = seatPos(i, n)
           const t = teamOf(meta, r)
           const tok = isEvil(meta, r) ? tokenRed : tokenBlue
-          const actor = i === step
+          const actor = i === activeIdx
           return (
             <div key={r} className={'seat medallion small ' + t + (actor ? ' actor' : '')}
               style={{ ...pos, '--tok-img': `url(${tok})` }}>
@@ -128,7 +137,7 @@ function GrimoireDemo({ meta }) {
           )
         })}
       </div>
-      <div className="demo-caption">{PHASES[step % PHASES.length]}</div>
+      <div className="demo-caption">{PHASES[activeIdx % PHASES.length]}</div>
     </div>
   )
 }

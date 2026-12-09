@@ -184,24 +184,29 @@ export default function Companion({ role, veiled, size = 48, className = '' }) {
   const uid = useId().replace(/:/g, '')
   const sid = `gS_${uid}`
   const fid = `gF_${uid}`
+  const shid = `gSh_${uid}`
   const sigils = makeSigils(`url(#${sid})`, `url(#${fid})`)
   const key = veiled || !role || !sigils[role] ? 'veiled' : role
   return (
     <span className={`sigil ${className}`} style={{ width: size, height: size }} aria-hidden="true">
       <svg viewBox="0 0 48 48" width={size} height={size} fill="none" stroke={`url(#${sid})`}
-        strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        strokeWidth="2.35" strokeLinecap="round" strokeLinejoin="round">
         <defs>
           <linearGradient id={sid} gradientUnits="userSpaceOnUse" x1="6" y1="6" x2="42" y2="42">
-            <stop offset="0%" stopColor="#fff4d0" />
-            <stop offset="48%" stopColor="#e3bd6e" />
-            <stop offset="100%" stopColor="#b08230" />
+            <stop offset="0%" stopColor="#fff7d8" />
+            <stop offset="42%" stopColor="#e8c474" />
+            <stop offset="78%" stopColor="#c49540" />
+            <stop offset="100%" stopColor="#9c6f24" />
           </linearGradient>
           <linearGradient id={fid} gradientUnits="userSpaceOnUse" x1="24" y1="8" x2="24" y2="40">
-            <stop offset="0%" stopColor="#f5dfa0" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="#8e6722" stopOpacity="0.08" />
+            <stop offset="0%" stopColor="#fce8aa" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#7a5618" stopOpacity="0.14" />
           </linearGradient>
+          <filter id={shid} x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="1.4" stdDeviation="1.3" floodColor="#09060d" floodOpacity="0.88" />
+          </filter>
         </defs>
-        {sigils[key]}
+        <g filter={`url(#${shid})`}>{sigils[key]}</g>
       </svg>
     </span>
   )

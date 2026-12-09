@@ -1377,3 +1377,105 @@ button.seat.medallion.small, .seat.medallion.small {
   letter-spacing: 0.1em;
   color: var(--gold);
 }
+
+
+/* =====================================================================
+   字体体系升级 + 动态旋转鎏金指针 + 首页古籍统一画框 + 右侧阶段大标题
+   ===================================================================== */
+:root, :root[data-theme="night"], :root[data-theme="day"] {
+  --serif: "Cinzel", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STZhongsong", Georgia, serif;
+}
+
+/* 独立动态鎏金钟表指针（丝滑阻尼旋转指向当前行动/选中座位） */
+.clock-hand-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+  transform-origin: 50% 50%;
+  transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 魔典右侧面板顶部古典大标题（对齐图 1 的 NIGHT 1 视觉重心） */
+.panel-phase-head {
+  text-align: center;
+  padding: 6px 0 4px;
+}
+.panel-phase-title {
+  font-family: var(--serif);
+  font-size: clamp(1.55rem, 2.6vw, 2.05rem);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  background: linear-gradient(180deg, #fff5d6 10%, #d4af6a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  line-height: 1.25;
+}
+:root[data-theme="day"] .panel-phase-title {
+  background: none;
+  color: var(--ink);
+}
+.panel-phase-sub {
+  font-size: 0.84rem;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  margin-top: 4px;
+}
+.panel-phase-head .orn-div {
+  margin: 10px auto 10px;
+  max-width: 240px;
+}
+
+/* 首页整体维多利亚古籍画框统一 */
+.home-frame {
+  margin-top: 22px;
+  padding: 44px 44px 36px;
+  border-radius: 8px;
+  background: radial-gradient(circle at 72% 48%, rgba(34, 24, 54, 0.65), rgba(13, 10, 20, 0.94) 76%);
+  border: 1px solid rgba(212, 175, 106, 0.42);
+  box-shadow:
+    inset 0 0 0 4px rgba(12, 9, 18, 0.85),
+    inset 0 0 0 5px rgba(212, 175, 106, 0.15),
+    0 24px 60px rgba(0, 0, 0, 0.72);
+}
+@media (max-width: 860px) {
+  .home-frame { padding: 28px 20px 24px; }
+}
+.home-eyebrow {
+  font-family: "Cinzel", Georgia, serif;
+  font-size: 0.78rem;
+  letter-spacing: 0.24em;
+  color: var(--gold);
+  margin-bottom: 12px;
+  opacity: 0.9;
+}
+.band-head {
+  margin-bottom: 24px;
+}
+.band-head h2 {
+  font-size: 1.75rem;
+  margin: 0;
+  color: var(--gold-bright);
+  letter-spacing: 0.08em;
+}
+.band-head .orn-div {
+  margin: 8px 0 0;
+  max-width: 180px;
+}
+.help-card {
+  background: radial-gradient(circle at 0% 0%, rgba(40, 29, 60, 0.45), rgba(16, 12, 24, 0.86) 85%);
+  border: 1px solid rgba(212, 175, 106, 0.26);
+  border-left: 3px solid var(--gold);
+  border-radius: 8px;
+  padding: 18px 20px;
+  box-shadow: inset 0 1px 0 rgba(235, 208, 148, 0.08), 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+.helps {
+  gap: 20px 24px;
+}
+.helps > div.help-card {
+  padding-left: 20px;
+}
