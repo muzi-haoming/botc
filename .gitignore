@@ -35,3 +35,9 @@ gpu/
 Workspace/
 .DS_Store
 Thumbs.db
+
+# SSL 证书与私钥（严禁提交）
+nginx/ssl/
+*.key
+*.pem
+*.crt

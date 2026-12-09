@@ -2,10 +2,9 @@ services:
   botc:
     build: .
     image: botc-storyteller
-    # 仅绑定本机 127.0.0.1，防止公网直接绕过 Caddy 伪造 X-Forwarded-For 刷限流；
-    # 若需纯局域网无 Caddy 访问，可在 .env 中设 BIND_ADDR=0.0.0.0
-    ports:
-      - "${BIND_ADDR:-127.0.0.1}:8000:8000"
+    # 不对外暴露 8000 端口，所有公网流量强制经由 nginx 容器转发（防伪造 IP 绕过限流）
+    expose:
+      - "8000"
     environment:
       FORWARDED_ALLOW_IPS: "*"
       LAKE_DIR: /app/backend/data/lake
@@ -19,22 +18,17 @@ services:
       - lake_data:/app/backend/data/lake
     restart: unless-stopped
 
-  # 公网 HTTPS：DOMAIN=botc.example.com docker compose --profile https up -d --build
-  caddy:
-    image: caddy:2.8.4
-    profiles: ["https"]
+  nginx:
+    image: nginx:1.27-alpine
     ports:
       - "80:80"
       - "443:443"
-    environment:
-      DOMAIN: ${DOMAIN:-localhost}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
+      - ./nginx/tatabotc.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
     depends_on:
       - botc
     restart: unless-stopped
 
 volumes:
   lake_data:
-  caddy_data:
