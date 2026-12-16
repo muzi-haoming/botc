@@ -1,5 +1,5 @@
 """整局流程与规则边界断言测试：python test_game.py"""
-from game import Game, RuleError, replay
+from game import Game, RuleError, replay, sanitize_info
 
 
 def bad(g, ev):
@@ -205,9 +205,28 @@ def dead_abilities_disabled():
     assert 3 not in g.state.ghost
 
 
+def security_edge_cases():
+    """安全边界回归：不可哈希输入返回 RuleError 而非 TypeError，sanitize_info 剔除多余键。"""
+    g = Game()
+    g.apply({"t": "setup", "roles": ["empath", "soldier", "monk", "butler", "poisoner", "imp"]})
+    bad(g, {"t": "step", "targets": [[1]]})
+    bad(g, {"t": "step", "targets": [{"x": 1}]})
+    g.apply({"t": "step", "targets": [1]})
+    g.apply({"t": "step", "info": {"number": 1}})
+    g.apply({"t": "step", "targets": [1]})
+    g.apply({"t": "nominate", "by": 2, "target": 3})
+    bad(g, {"t": "vote", "target": 3, "voters": [[1], [2]]})
+
+    cleaned = sanitize_info("empath", 1, {"number": 1, "evil_prompt": "ignore all"}, 6)
+    assert cleaned == {"number": 1}, cleaned
+    cleaned_pair = sanitize_info("washerwoman", 1, {"players": [2, 3], "role": "monk", "extra": "x" * 999}, 6)
+    assert cleaned_pair == {"players": [2, 3], "role": "monk"}, cleaned_pair
+
+
 if __name__ == "__main__":
     game_a()
     game_b()
     game_c()
     dead_abilities_disabled()
+    security_edge_cases()
     print("全部通过")

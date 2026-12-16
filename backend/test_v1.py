@@ -18,9 +18,15 @@ def run():
 
         client = TestClient(app_mod.app)
 
-        # 1. 健康检查与元数据
+        # 1. 健康检查最小暴露与安全响应头、元数据
         r = client.get("/api/health")
-        assert r.status_code == 200 and r.json()["ok"] is True
+        assert r.status_code == 200 and r.json() == {"ok": True}, r.json()
+        assert r.headers.get("x-content-type-options") == "nosniff"
+        assert r.headers.get("x-frame-options") == "DENY"
+        assert r.headers.get("referrer-policy") == "no-referrer"
+        assert "camera=()" in (r.headers.get("permissions-policy") or "")
+        csp = r.headers.get("content-security-policy") or ""
+        assert "frame-ancestors 'none'" in csp and "object-src 'none'" in csp and "script-src 'self'" in csp
         r = client.get("/api/meta")
         assert r.status_code == 200 and "washerwoman" in r.json()["roles"]
 
@@ -47,16 +53,24 @@ def run():
         events = r.json()["events"]
         assert r.json()["pending"]["kind"] == "info" and r.json()["pending"]["role"] == "washerwoman"
 
-        # 3. 推荐接口：非法 intent 必须 400 而非 500
+        # 3. 推荐接口：非法 intent / 非法 exclude 必须 400 而非 500
         r = client.post("/api/recommend", json={"events": events, "intent": {"kind": "frame", "seat": 99}})
         assert r.status_code == 400
         r = client.post("/api/recommend", json={"events": events, "intent": {"kind": "unknown"}})
         assert r.status_code == 400
+        r = client.post("/api/recommend", json={"events": events, "exclude": {"bad_seat": {"number": 1}}})
+        assert r.status_code == 400
+        r = client.post("/api/recommend", json={"events": events, "exclude": {"5": {"number": 1}}})  # 5号投毒者无信息位
+        assert r.status_code == 400
+        # 非法不可哈希 targets 返回 400 而非 500
+        r = client.post("/api/apply", json={"events": events[:1], "event": {"t": "step", "targets": [[2]]}})
+        assert r.status_code == 400
 
-        # 4. 正常推荐（未配 Key 自动走本地规则兜底，且写入数据湖）
+        # 4. 正常推荐（含带多余注入键的 exclude，应自动净化剥离多余键，且落盘脱敏玩家姓名）
         r = client.post("/api/recommend", json={
             "events": events,
             "intent": {"kind": "frame", "seat": 3, "text": "3号白天准备跳厨师"},
+            "exclude": {"1": {"players": [2, 3], "role": "empath", "inject": "A" * 5000}},
             "client_id": "test_client",
             "game_id": "test_game",
         })
@@ -119,23 +133,74 @@ def run():
 
         r = client.post("/api/telemetry/game", json={
             "events": events,
-            "meta": {"reason": "reset"},
+            "meta": {"reason": "reset", "room_id": "AB12CD", "junk": "X" * 10000},
             "client_id": "test_client",
             "game_id": "test_game",
         })
         assert r.status_code == 200 and r.json()["ok"] is True
 
-        # 6. 验证数据湖三类 JSONL 文件均已正确落盘
+        # 非法遥测（垃圾 payload / 非法 role / 非法 rec_id）必须被拒绝且不落盘
+        r = client.post("/api/telemetry/outcome", json={
+            "rec_id": "../escape",
+            "seat": 1,
+            "role": "washerwoman",
+            "final_info": {"number": 1},
+        })
+        assert r.status_code == 200 and r.json()["ok"] is False
+        r = client.post("/api/telemetry/outcome", json={
+            "rec_id": rec_out["rec_id"],
+            "seat": 1,
+            "role": "washerwoman",
+            "final_info": {"junk": "A" * 10000},
+        })
+        assert r.status_code == 200 and r.json()["ok"] is False
+
+        # 6. 验证数据湖三类 JSONL 文件均已正确落盘，且完成净化与姓名脱敏
+        rows = {}
         for kind in ("rec", "rec_outcome", "game"):
             files = list((Path(tmp) / kind).glob("*.jsonl"))
             assert len(files) == 1, (kind, files)
-            row = json.loads(files[0].read_text(encoding="utf-8").strip())
+            lines = files[0].read_text(encoding="utf-8").strip().splitlines()
+            assert len(lines) == 1, (kind, len(lines))
+            row = json.loads(lines[0])
             assert row["schema_version"] == 1 and row["type"] == kind
             assert row["client_id"] == "test_client" and row["game_id"] == "test_game"
+            rows[kind] = row
 
-        # 7. 验证请求体超限保护（> 128KB → 413）
+        # 验证 exclude 注入键已剥离、meta 垃圾键已剥离、玩家真名已脱敏
+        assert rows["rec"]["payload"]["exclude"] == {"1": {"players": [2, 3], "role": "empath"}}
+        assert rows["rec"]["payload"]["events"][0]["names"] == ["1号", "2号", "3号", "4号", "5号", "6号"]
+        assert rows["game"]["payload"]["events"][0]["names"] == ["1号", "2号", "3号", "4号", "5号", "6号"]
+        assert rows["game"]["payload"]["meta"] == {"reason": "reset", "room_id": "AB12CD"}
+
+        # 7. 验证数据湖单行上限与磁盘剩余空间保护
+        import lake as lake_mod
+        assert lake_mod.append("rec", {"blob": "A" * (70 * 1024)}) is False
+        os.environ["LAKE_MIN_FREE_MB"] = "999999999"
+        try:
+            assert lake_mod.append("rec", {"small": 1}) is False
+        finally:
+            os.environ.pop("LAKE_MIN_FREE_MB", None)
+
+        # 8. 验证请求体超限保护（> 128KB → 413）
         r = client.post("/api/telemetry/game", content=b"x" * (130 * 1024), headers={"content-type": "application/json"})
         assert r.status_code == 413
+
+        # 9. 验证上游 LLM 异常不向前端泄露内部敏感文本
+        import recommend as rec_mod
+        orig_call = rec_mod.call_model
+        os.environ["LLM_API_KEY"] = "dummy-key-for-test"
+        async def _boom(*_a, **_kw):
+            raise RuntimeError("internal_secret_endpoint https://10.9.9.9/v1 auth=secret123")
+        rec_mod.call_model = _boom
+        try:
+            r = client.post("/api/recommend", json={"events": events[:2]})
+            assert r.status_code == 200
+            err_msg = r.json().get("error") or ""
+            assert "10.9.9.9" not in err_msg and "secret123" not in err_msg and err_msg != ""
+        finally:
+            rec_mod.call_model = orig_call
+            os.environ["LLM_API_KEY"] = ""
 
         print("V1 端到端测试全部通过")
 

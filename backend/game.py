@@ -186,9 +186,10 @@ class State:
         kind, role, s = st["kind"], st["role"], st["seat"]
         if kind == "target":
             tg = ev.get("targets")
-            need(isinstance(tg, list) and len(tg) == st["count"] and len(set(tg)) == len(tg), f"需要选 {st['count']} 名不同的玩家")
+            need(isinstance(tg, list) and len(tg) == st["count"], f"需要选 {st['count']} 名不同的玩家")
             for x in tg:
                 self.seat(x, "目标")
+            need(len(set(tg)) == len(tg), f"需要选 {st['count']} 名不同的玩家")
             need(not (ROLES[role].get("not_self") and s in tg), "不能选自己")
             self._target(role, s, tg)
             if ROLES[role]["info"]:  # 占卜师 / 守鸦人：选完人再给信息
@@ -308,10 +309,11 @@ class State:
     def _vote(self, ev):
         need(ev.get("target") == self.current and self.current is not None, "没有对应的待投票提名")
         voters = ev.get("voters")
-        need(isinstance(voters, list) and len(set(voters)) == len(voters), "投票者列表不合法")
+        need(isinstance(voters, list), "投票者列表不合法")
         for v in voters:
             self.seat(v, "投票者")
             need(v in self.alive or v in self.ghost, f"{v} 号已经用掉了死者票")
+        need(len(set(voters)) == len(voters), "投票者列表不合法")
         for b in voters:
             if b in self.alive and self.roles[b] == "butler" and self.works(b):  # 死管家失去能力，投死者票不受主人限制
                 need(self.master.get(b) in voters, f"管家 {b} 号的主人没投票，管家不能投")
@@ -397,6 +399,21 @@ def info_format(role, s, v, n):
         need(role != "ravenkeeper" or (is_int(v.get("player")) and v["player"] in seats), "守鸦人要选一名玩家")
     else:
         raise RuleError(f"{role} 没有夜间信息")
+
+
+def sanitize_info(role, s, v, n):
+    """校验并仅保留该角色信息格式的白名单字段，剔除任意附加键。"""
+    info_format(role, s, v, n)
+    kind = ROLES[role]["info"]
+    if kind == "pair":
+        if role == "librarian" and v.get("none") is True:
+            return {"none": True}
+        return {"players": [v["players"][0], v["players"][1]], "role": v["role"]}
+    if kind == "number":
+        return {"number": v["number"]}
+    if kind == "ft":
+        return {"players": [v["players"][0], v["players"][1]], "yes": v["yes"]}
+    return {"role": v["role"], **({"player": v["player"]} if role == "ravenkeeper" else {})}
 
 
 def info_values(role, s, n, picks=None):

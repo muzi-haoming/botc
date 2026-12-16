@@ -5,8 +5,10 @@
 - 数据湖：异步追加写 JSONL（rec / rec_outcome / game），零数据库运维。
 - 前端产物（frontend/dist）由本服务直接托管。
 """
+import json
 import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 import lake
 import recommend as rec
-from game import RuleError, is_int, replay, state_payload
+from game import RuleError, is_int, replay, sanitize_info, state_payload
 from roles import BY_TEAM, COMPOSITION, FIRST_NIGHT, OTHER_NIGHTS, ROLES
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -28,6 +30,21 @@ MAX_BODY = 128 * 1024  # 请求体上限 128KB（足够整局事件归档，防�
 REC_RATE_PER_IP = int(os.getenv("REC_RATE_PER_IP") or 40)
 DAILY_LLM_LIMIT = int(os.getenv("DAILY_LLM_LIMIT") or 1000)
 TELEMETRY_RATE_PER_IP = int(os.getenv("TELEMETRY_RATE_PER_IP") or 120)
+MAX_IP_BUCKETS = int(os.getenv("MAX_IP_BUCKETS") or 10000)
+CSP_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "img-src 'self' data: blob:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'"
+)
+_HEX_ID_RE = re.compile(r"^[0-9a-fA-F]{1,32}$")
+_ROOM_ID_RE = re.compile(r"^[A-Za-z0-9]{1,12}$")
 
 log = logging.getLogger("botc")
 app = FastAPI(title="血染钟楼说书人魔典", docs_url=None, redoc_url=None, openapi_url=None)
@@ -42,8 +59,10 @@ async def guard(request: Request, call_next):
             return JSONResponse({"detail": "请求体过大或缺少长度"}, status_code=413)
     resp = await call_next(request)
     resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
-    resp.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+    resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    resp.headers["Content-Security-Policy"] = CSP_POLICY
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -66,6 +85,7 @@ async def body(request: Request, kind=dict):
 
 # ---------------- 内存限流器（单 IP 滑动窗口 + 全局每日熔断） ----------------
 _ip_buckets = {"rec": {}, "tel": {}}
+_bucket_gc_at = {"rec": 0.0, "tel": 0.0}
 _daily = {"day": "", "count": 0}
 
 
@@ -76,8 +96,12 @@ def _client_ip(request: Request) -> str:
 def _check_ip_rate(bucket_name: str, ip: str, limit: int) -> bool:
     now = time.time()
     bucket = _ip_buckets[bucket_name]
-    for k in [k for k, ts in bucket.items() if not ts or now - ts[-1] >= 3600]:
-        del bucket[k]
+    if now - _bucket_gc_at[bucket_name] >= 60.0 or len(bucket) >= MAX_IP_BUCKETS:
+        _bucket_gc_at[bucket_name] = now
+        for k in [k for k, ts in bucket.items() if not ts or now - ts[-1] >= 3600]:
+            del bucket[k]
+    if ip not in bucket and len(bucket) >= MAX_IP_BUCKETS:
+        return False
     recent = [t for t in bucket.get(ip, []) if now - t < 3600]
     if len(recent) >= limit:
         return False
@@ -95,20 +119,20 @@ def _consume_daily_llm() -> bool:
     return True
 
 
+def _anonymize_events(events: list, n: int) -> list:
+    """数据湖落盘前脱敏玩家姓名，避免持久化个人身份信息（PII）。"""
+    if not events or not isinstance(events[0], dict):
+        return events
+    first = dict(events[0])
+    if "names" in first:
+        first["names"] = [f"{i}号" for i in range(1, n + 1)]
+    return [first, *events[1:]]
+
+
 # ---------------- 公共接口 ----------------
 @app.get("/api/health")
 def health():
-    cfg = rec.llm_config()
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    used = _daily["count"] if _daily["day"] == today else 0
-    return {
-        "ok": True,
-        "model": cfg["model"],
-        "thinking": cfg["thinking"],
-        "llm_configured": bool(cfg["api_key"]),
-        "daily_llm_used": used,
-        "daily_llm_limit": DAILY_LLM_LIMIT,
-    }
+    return {"ok": True}
 
 
 @app.get("/api/meta")
@@ -173,6 +197,32 @@ def _validate_intent(intent, n):
     return {"kind": kind, **({"seat": seat} if seat else {}), **({"text": text} if text else {})}
 
 
+def _validate_exclude(raw, st):
+    """严格校验并净化 exclude 字段，防止超长文本放大 Token 成本或 Prompt 注入。"""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or len(raw) > st.n:
+        raise HTTPException(400, "排除方案格式不对")
+    clean = {}
+    for k, v in raw.items():
+        if isinstance(k, bool):
+            raise HTTPException(400, "排除方案座位不合法")
+        try:
+            seat = int(k)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "排除方案座位不合法")
+        if not (1 <= seat <= st.n):
+            raise HTTPException(400, "排除方案座位不合法")
+        role = st.acting(seat)
+        if not ROLES[role]["info"]:
+            raise HTTPException(400, "排除方案包含非信息位")
+        try:
+            clean[str(seat)] = sanitize_info(role, seat, v, st.n)
+        except RuleError as e:
+            raise HTTPException(400, f"排除方案信息不合法：{e}")
+    return clean or None
+
+
 @app.post("/api/recommend")
 async def api_recommend(request: Request):
     ip = _client_ip(request)
@@ -186,7 +236,7 @@ async def api_recommend(request: Request):
     if st.phase != "night":
         raise HTTPException(400, "只有夜晚才能推荐信息")
     intent = _validate_intent(b.get("intent") or {"kind": "balance"}, st.n)
-    exclude = b.get("exclude") if isinstance(b.get("exclude"), dict) else None
+    exclude = _validate_exclude(b.get("exclude"), st)
     client_id = str(b.get("client_id") or "")
     game_id = str(b.get("game_id") or "")
 
@@ -194,13 +244,13 @@ async def api_recommend(request: Request):
     out = await rec.recommend(st, intent, exclude=exclude, allow_llm=allow_llm)
     raw = out.pop("_raw", "")
 
-    # 异步/轻量追加数据湖（用于未来模型训练）
+    # 异步/轻量追加数据湖（玩家姓名已脱敏，用于未来模型训练）
     lake.append("rec", {
         "rec_id": out.get("rec_id"),
         "day": st.day,
         "n": st.n,
         "event_index": len(events),
-        "events": events,
+        "events": _anonymize_events(events, st.n),
         "intent": intent,
         "exclude": exclude,
         "model": out.get("model"),
@@ -214,20 +264,51 @@ async def api_recommend(request: Request):
 
 
 # ---------------- 数据湖异步遥测接口 ----------------
+def _sanitize_outcome_info(raw, role, seat):
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        return None
+    if role and seat and ROLES.get(role, {}).get("info"):
+        try:
+            return sanitize_info(role, seat, raw, 15)
+        except RuleError:
+            pass
+    allowed = {k: raw[k] for k in ("players", "player", "role", "number", "yes", "none") if k in raw}
+    if not allowed or len(json.dumps(allowed, ensure_ascii=False)) > 512:
+        return None
+    return allowed
+
+
 @app.post("/api/telemetry/outcome")
 async def api_telemetry_outcome(request: Request):
     """记录说书人最终对推荐方案的采纳/修改结果（构建偏好样本）。"""
     if not _check_ip_rate("tel", _client_ip(request), TELEMETRY_RATE_PER_IP):
         return {"ok": False}
     b = await body(request)
+    rec_id = str(b.get("rec_id") or "")
+    if rec_id and not _HEX_ID_RE.match(rec_id):
+        return {"ok": False}
+    seat = b.get("seat")
+    if seat is not None and not (is_int(seat) and 1 <= seat <= 15):
+        return {"ok": False}
+    role = b.get("role")
+    if role is not None and (not isinstance(role, str) or role not in ROLES):
+        return {"ok": False}
+    day = b.get("day")
+    if day is not None and not (is_int(day) and 0 <= day <= 50):
+        return {"ok": False}
+    final_info = _sanitize_outcome_info(b.get("final_info"), role, seat)
+    if b.get("final_info") is not None and final_info is None:
+        return {"ok": False}
     lake.append("rec_outcome", {
-        "rec_id": str(b.get("rec_id") or "")[:32],
-        "seat": b.get("seat"),
-        "role": b.get("role"),
+        "rec_id": rec_id,
+        "seat": seat,
+        "role": role,
         "adopted": bool(b.get("adopted")),
         "edited": bool(b.get("edited")),
-        "final_info": b.get("final_info"),
-        "day": b.get("day"),
+        "final_info": final_info,
+        "day": day,
     }, client_id=str(b.get("client_id") or ""), game_id=str(b.get("game_id") or ""))
     return {"ok": True}
 
@@ -242,14 +323,20 @@ async def api_telemetry_game(request: Request):
     if not isinstance(events, list) or not events:
         raise HTTPException(400, "缺少对局事件")
     st = replay(events)
+    raw_meta = b.get("meta") if isinstance(b.get("meta"), dict) else {}
+    meta = {}
+    if raw_meta.get("reason") in ("over", "reset"):
+        meta["reason"] = raw_meta["reason"]
+    if isinstance(raw_meta.get("room_id"), str) and _ROOM_ID_RE.match(raw_meta["room_id"]):
+        meta["room_id"] = raw_meta["room_id"]
     lake.append("game", {
         "n": st.n,
         "phase": st.phase,
         "day": st.day,
         "winner": st.winner,
         "win_reason": st.win_reason,
-        "events": events,
-        "meta": b.get("meta") if isinstance(b.get("meta"), dict) else {},
+        "events": _anonymize_events(events, st.n),
+        "meta": meta,
     }, client_id=str(b.get("client_id") or ""), game_id=str(b.get("game_id") or ""))
     return {"ok": True}
 
