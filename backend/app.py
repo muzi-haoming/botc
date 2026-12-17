@@ -30,6 +30,7 @@ MAX_BODY = 128 * 1024  # 请求体上限 128KB（足够整局事件归档，防�
 REC_RATE_PER_IP = int(os.getenv("REC_RATE_PER_IP") or 40)
 DAILY_LLM_LIMIT = int(os.getenv("DAILY_LLM_LIMIT") or 1000)
 TELEMETRY_RATE_PER_IP = int(os.getenv("TELEMETRY_RATE_PER_IP") or 120)
+FEEDBACK_RATE_PER_IP = int(os.getenv("FEEDBACK_RATE_PER_IP") or 10)
 MAX_IP_BUCKETS = int(os.getenv("MAX_IP_BUCKETS") or 10000)
 CSP_POLICY = (
     "default-src 'self'; "
@@ -45,6 +46,8 @@ CSP_POLICY = (
 )
 _HEX_ID_RE = re.compile(r"^[0-9a-fA-F]{1,32}$")
 _ROOM_ID_RE = re.compile(r"^[A-Za-z0-9]{1,12}$")
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_FEEDBACK_CATEGORIES = {"suggestion", "bug", "ai", "ui"}
 
 log = logging.getLogger("botc")
 app = FastAPI(title="血染钟楼说书人魔典", docs_url=None, redoc_url=None, openapi_url=None)
@@ -84,8 +87,8 @@ async def body(request: Request, kind=dict):
 
 
 # ---------------- 内存限流器（单 IP 滑动窗口 + 全局每日熔断） ----------------
-_ip_buckets = {"rec": {}, "tel": {}}
-_bucket_gc_at = {"rec": 0.0, "tel": 0.0}
+_ip_buckets = {"rec": {}, "tel": {}, "fb": {}}
+_bucket_gc_at = {"rec": 0.0, "tel": 0.0, "fb": 0.0}
 _daily = {"day": "", "count": 0}
 
 
@@ -338,6 +341,54 @@ async def api_telemetry_game(request: Request):
         "events": _anonymize_events(events, st.n),
         "meta": meta,
     }, client_id=str(b.get("client_id") or ""), game_id=str(b.get("game_id") or ""))
+    return {"ok": True}
+
+
+# ---------------- 用户意见反馈（直落 JSONL 数据湖 feedback 分区） ----------------
+@app.post("/api/feedback")
+async def api_feedback(request: Request):
+    """接收用户 Bug 反馈与功能建议，支持附带脱敏对局快照，限流防刷。"""
+    if not _check_ip_rate("fb", _client_ip(request), FEEDBACK_RATE_PER_IP):
+        raise HTTPException(429, "提交太频繁，请稍后再试")
+    b = await body(request)
+    # 隐形蜜罐：低级机器人自动填充隐藏字段时静默丢弃
+    if str(b.get("website") or "").strip():
+        return {"ok": True}
+
+    category = str(b.get("category") or "suggestion").strip()
+    if category not in _FEEDBACK_CATEGORIES:
+        raise HTTPException(400, "不支持的反馈类型")
+
+    content = _CTRL_RE.sub("", str(b.get("content") or "")).strip()
+    if not (5 <= len(content) <= 800):
+        raise HTTPException(400, "反馈内容请填写 5–800 个字")
+
+    contact = _CTRL_RE.sub("", str(b.get("contact") or "")).strip()[:64]
+    page = b.get("page") if b.get("page") in ("home", "room") else "home"
+    room_id = b.get("room_id") if isinstance(b.get("room_id"), str) and _ROOM_ID_RE.match(b["room_id"]) else ""
+
+    game_snapshot = None
+    raw_events = b.get("events")
+    if isinstance(raw_events, list) and raw_events:
+        st = replay(raw_events)
+        game_snapshot = {
+            "n": st.n,
+            "phase": st.phase,
+            "day": st.day,
+            "events": _anonymize_events(raw_events, st.n),
+        }
+
+    ok = lake.append("feedback", {
+        "category": category,
+        "content": content,
+        "contact": contact,
+        "page": page,
+        "room_id": room_id,
+        "ua": _CTRL_RE.sub("", request.headers.get("user-agent", ""))[:160],
+        **({"game": game_snapshot} if game_snapshot else {}),
+    }, client_id=str(b.get("client_id") or ""), game_id=str(b.get("game_id") or ""))
+    if not ok:
+        raise HTTPException(503, "反馈服务暂时繁忙，请稍后再试")
     return {"ok": True}
 
 

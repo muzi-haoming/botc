@@ -9,6 +9,7 @@ backend/data
 research
 gpu
 Workspace
+promo-video
 nginx/ssl
 *.key
 *.pem

@@ -10,6 +10,7 @@ import { cn, eventText, seatName } from './util.js'
 import Icon, { Logo } from './Icon.jsx'
 import { Splash, PhaseCurtain } from './ui.jsx'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
+import FeedbackModal from './FeedbackModal.jsx'
 
 export default function Storyteller({ meta, roomId }) {
   const [s, setS] = useState(null)
@@ -26,6 +27,7 @@ export default function Storyteller({ meta, roomId }) {
   const [plan, setPlan] = useState({})
   const [veiled, setVeiled] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [fbOpen, setFbOpen] = useState(false)
   const uploadedOver = useRef(false)
   const toastTimer = useRef(null)
 
@@ -238,9 +240,13 @@ export default function Storyteller({ meta, roomId }) {
       <PhaseCurtain phase={s.phase} day={s.day} />
       {header}
       {body}
-      <footer className="foot-note">暗流涌动线下电子魔典 · 对局与推荐记录将匿名保存，用于改进 AI 说书人助手</footer>
+      <footer className="foot-note">
+        暗流涌动线下电子魔典 · 对局与推荐记录将匿名保存，用于改进 AI 说书人助手 ·{' '}
+        <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>遇到 Bug 或有建议？点此反馈</button>
+      </footer>
       {sheet && <SeatSheet meta={meta} s={s} seat={sheet} onShowRole={(x) => setShowCard({ type: 'role', seat: x })} close={() => setSheet(null)} />}
       {showCard && <ShowCard meta={meta} s={s} card={showCard} close={() => setShowCard(null)} />}
+      {fbOpen && <FeedbackModal close={() => setFbOpen(false)} page="room" roomId={roomId} gameId={gid} events={s.events} />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {veiled && <button className="veil" onClick={() => setVeiled(false)}><Icon name="shield" size={40} />魔典已遮住，点一下继续</button>}
     </div>

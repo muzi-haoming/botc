@@ -1669,3 +1669,54 @@ button.seat.medallion.small, .seat.medallion.small {
 .spy-grim-notes b {
   color: var(--gold-bright);
 }
+
+/* 站内反馈入口与维多利亚烫金反馈弹窗 */
+.home-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.link-btn {
+  display: inline;
+  min-height: 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--gold-bright);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: inherit;
+  cursor: pointer;
+}
+.link-btn:hover {
+  color: var(--ink);
+  box-shadow: none;
+  border: 0;
+}
+.fb-modal {
+  max-width: 520px;
+}
+.fb-modal .orn-div {
+  margin: 8px 0 12px;
+  max-width: 100%;
+}
+.fb-form textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+.fb-done {
+  text-align: center;
+  padding: 12px 6px 4px;
+}
+.fb-done-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--gold-bright);
+  border: 1.5px solid var(--gold);
+  background: radial-gradient(circle at 50% 30%, rgba(212, 175, 106, 0.22), rgba(14, 11, 20, 0.72));
+}

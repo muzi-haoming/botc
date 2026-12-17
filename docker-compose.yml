@@ -12,6 +12,7 @@ services:
       REC_RATE_PER_IP: ${REC_RATE_PER_IP:-40}
       DAILY_LLM_LIMIT: ${DAILY_LLM_LIMIT:-1000}
       TELEMETRY_RATE_PER_IP: ${TELEMETRY_RATE_PER_IP:-120}
+      FEEDBACK_RATE_PER_IP: ${FEEDBACK_RATE_PER_IP:-10}
     env_file:
       - path: backend/.env
         required: false

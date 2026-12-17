@@ -202,6 +202,35 @@ def run():
             rec_mod.call_model = orig_call
             os.environ["LLM_API_KEY"] = ""
 
+        # 10. 验证站内反馈接口（校验、脱敏对局快照、蜜罐拦截与落盘）
+        r = client.post("/api/feedback", json={"category": "bug", "content": "太短"})
+        assert r.status_code == 400
+        r = client.post("/api/feedback", json={"category": "invalid", "content": "测试反馈内容超过五个字"})
+        assert r.status_code == 400
+        # 蜜罐命中静默返回 ok 但不写入数据湖
+        r = client.post("/api/feedback", json={"category": "suggestion", "content": "垃圾广告内容超过五个字", "website": "http://spam.example"})
+        assert r.status_code == 200 and r.json()["ok"] is True
+        assert not list((Path(tmp) / "feedback").glob("*.jsonl"))
+        # 正常携带对局快照反馈，验证姓名已脱敏
+        r = client.post("/api/feedback", json={
+            "category": "bug",
+            "content": "第2天投票时希望按钮再大一点，手机点起来更顺手",
+            "contact": "小红书@测试玩家",
+            "page": "room",
+            "room_id": "AB12CD",
+            "events": events,
+            "client_id": "test_client",
+            "game_id": "test_game",
+        })
+        assert r.status_code == 200 and r.json()["ok"] is True
+        fb_files = list((Path(tmp) / "feedback").glob("*.jsonl"))
+        assert len(fb_files) == 1
+        fb_row = json.loads(fb_files[0].read_text(encoding="utf-8").strip())
+        assert fb_row["type"] == "feedback"
+        assert fb_row["payload"]["category"] == "bug"
+        assert fb_row["payload"]["contact"] == "小红书@测试玩家"
+        assert fb_row["payload"]["game"]["events"][0]["names"] == ["1号", "2号", "3号", "4号", "5号", "6号"]
+
         print("V1 端到端测试全部通过")
 
 

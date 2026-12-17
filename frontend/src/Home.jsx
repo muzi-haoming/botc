@@ -4,6 +4,7 @@ import Icon, { Logo } from './Icon.jsx'
 import Companion from './Companion.jsx'
 import Astrolabe from './Astrolabe.jsx'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
+import FeedbackModal from './FeedbackModal.jsx'
 import tokenBlue from './assets/art/token_blue.jpg'
 import tokenRed from './assets/art/token_red.jpg'
 import { isEvil, teamOf } from './util.js'
@@ -49,6 +50,7 @@ function roomStatus(r) {
 
 export default function Home({ meta }) {
   const [rooms, setRooms] = useState(listRooms)
+  const [fbOpen, setFbOpen] = useState(false)
   useEffect(() => {
     document.documentElement.dataset.theme = 'night'
     document.title = '钟楼魔典 · 血染钟楼线下电子魔典'
@@ -71,7 +73,10 @@ export default function Home({ meta }) {
     <div className="home">
       <header className="home-top">
         <span className="brand"><Logo size={26} />钟楼魔典</span>
-        <button className="ghost small" onClick={newRoom}>新建房间</button>
+        <div className="home-top-actions">
+          <button className="ghost small" onClick={() => setFbOpen(true)}>意见反馈</button>
+          <button className="ghost small" onClick={newRoom}>新建房间</button>
+        </div>
       </header>
 
       <main>
@@ -137,8 +142,12 @@ export default function Home({ meta }) {
 
       <footer className="home-foot">
         <p>非官方玩家自制工具，当前支持《暗流涌动》剧本（5–15 人）。《血染钟楼》版权归 The Pandemonium Institute 所有。</p>
-        <p className="muted small">对局与推荐记录将匿名保存，用于持续改进 AI 说书人助手。</p>
+        <p className="muted small">
+          对局与推荐记录将匿名保存，用于持续改进 AI 说书人助手 ·{' '}
+          <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>刚上线欢迎挑刺，点这里提 Bug 或建议</button>
+        </p>
       </footer>
+      {fbOpen && <FeedbackModal close={() => setFbOpen(false)} page="home" />}
     </div>
   )
 }

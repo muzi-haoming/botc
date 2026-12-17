@@ -33,6 +33,8 @@ gpu/
 
 # 过程工作区与系统文件
 Workspace/
+promo-video/node_modules/
+promo-video/out/
 .DS_Store
 Thumbs.db
 
