@@ -16,7 +16,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import admin_stats
@@ -428,6 +428,21 @@ def api_admin_overview(request: Request):
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     used = _daily["count"] if _daily["day"] == today else 0
     return admin_stats.build_overview(used, DAILY_LLM_LIMIT, rec.llm_config())
+
+
+@app.get("/api/admin/lake/export")
+def api_admin_lake_export(request: Request):
+    """安全打包导出 JSONL 数据湖为 .tar.gz（仅限管理员 Bearer Token）。"""
+    _check_admin_token(request)
+    try:
+        blob, filename = admin_stats.export_lake_tar_gz()
+    except ValueError as e:
+        raise HTTPException(413, str(e))
+    return Response(
+        content=blob,
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # ---------------- 前端静态托管 ----------------

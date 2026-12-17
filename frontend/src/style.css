@@ -1928,3 +1928,9 @@ button.seat.medallion.small, .seat.medallion.small {
   color: var(--gold);
   font-weight: 700;
 }
+.admin-tabs {
+  flex-wrap: wrap;
+}
+.admin-tabs button {
+  flex: 1 1 130px;
+}

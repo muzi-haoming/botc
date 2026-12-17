@@ -6,10 +6,12 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import logging
 import secrets
 import shutil
+import tarfile
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -25,6 +27,8 @@ _salt = ""
 _metrics_cache: dict[str, dict] | None = None
 _last_flush = 0.0
 _MAX_DAYS = 60
+_EXPORT_DIRS = ("feedback", "game", "rec", "rec_outcome", "metrics")
+_MAX_EXPORT_BYTES = 50 * 1024 * 1024  # 网页一键导出上限 50MB，防止 512MB 容器内存峰值 OOM
 
 
 def _today_cn() -> str:
@@ -123,15 +127,18 @@ def record_metric(kind: str, ip: str = "", *, force_flush: bool = False) -> None
         _flush_locked(force=force_flush)
 
 
-def _read_jsonl_dir(record_type: str) -> tuple[list[dict], int]:
+def _read_jsonl_dir(record_type: str) -> tuple[list[dict], int, list[dict]]:
     d = lake.lake_dir() / record_type
     if not d.exists():
-        return [], 0
+        return [], 0, []
     rows: list[dict] = []
+    files_meta: list[dict] = []
     total_bytes = 0
     for p in sorted(d.glob("*.jsonl")):
         try:
-            total_bytes += p.stat().st_size
+            sz = p.stat().st_size
+            total_bytes += sz
+            cnt = 0
             with p.open("r", encoding="utf-8") as f:
                 for line in f:
                     line = line.strip()
@@ -141,11 +148,42 @@ def _read_jsonl_dir(record_type: str) -> tuple[list[dict], int]:
                         obj = json.loads(line)
                         if isinstance(obj, dict):
                             rows.append(obj)
+                            cnt += 1
                     except ValueError:
                         continue
+            files_meta.append({
+                "type": record_type,
+                "name": p.name,
+                "rows": cnt,
+                "kb": round(sz / 1024, 2),
+            })
         except OSError:
             continue
-    return rows, total_bytes
+    return rows, total_bytes, files_meta
+
+
+def export_lake_tar_gz() -> tuple[bytes, str]:
+    """安全打包数据湖白名单目录为 .tar.gz（不跟随符号链接，总大小限 50MB 防 OOM）。"""
+    with _lock:
+        _flush_locked(force=True)
+    root = lake.lake_dir()
+    buf = io.BytesIO()
+    total = 0
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for sub in _EXPORT_DIRS:
+            d = root / sub
+            if not d.is_dir() or d.is_symlink():
+                continue
+            for p in sorted(d.iterdir()):
+                if not p.is_file() or p.is_symlink():
+                    continue
+                sz = p.stat().st_size
+                total += sz
+                if total > _MAX_EXPORT_BYTES:
+                    raise ValueError("数据湖体积超过网页导出上限（50MB），请改用服务器命令行导出")
+                tf.add(p, arcname=f"lake/{sub}/{p.name}")
+    stamp = datetime.now(CN_TZ).strftime("%Y%m%d-%H%M%S")
+    return buf.getvalue(), f"botc-lake-{stamp}.tar.gz"
 
 
 def _day_of(ts: float | int | None) -> str:
@@ -163,11 +201,12 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
         _flush_locked(force=True)
         metrics = json.loads(json.dumps(_load_metrics_locked()))
 
-    games, b_game = _read_jsonl_dir("game")
-    recs, b_rec = _read_jsonl_dir("rec")
-    outcomes, b_out = _read_jsonl_dir("rec_outcome")
-    feedbacks, b_fb = _read_jsonl_dir("feedback")
+    games, b_game, f_game = _read_jsonl_dir("game")
+    recs, b_rec, f_rec = _read_jsonl_dir("rec")
+    outcomes, b_out, f_out = _read_jsonl_dir("rec_outcome")
+    feedbacks, b_fb, f_fb = _read_jsonl_dir("feedback")
     lake_bytes = b_game + b_rec + b_out + b_fb
+    lake_files = sorted([*f_fb, *f_rec, *f_out, *f_game], key=lambda x: (x["name"], x["type"]), reverse=True)
 
     try:
         disk_free_gb = round(shutil.disk_usage(lake.lake_dir()).free / (1024 ** 3), 2)
@@ -270,6 +309,24 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
             "fixed": cand.get("fixed") or [],
             "reason": cand.get("reason") or "",
             "error": pl.get("error") or "",
+            "candidate": cand,
+            "raw_output": pl.get("raw") or "",
+            "raw_record": r,
+        })
+
+    recent_outcomes = []
+    for r in sorted(outcomes, key=lambda x: x.get("ts") or 0, reverse=True)[:50]:
+        pl = r.get("payload") or {}
+        recent_outcomes.append({
+            "time": _fmt_cn(r.get("ts")),
+            "rec_id": pl.get("rec_id") or "",
+            "seat": pl.get("seat"),
+            "role": pl.get("role") or "",
+            "day": pl.get("day"),
+            "adopted": bool(pl.get("adopted")),
+            "edited": bool(pl.get("edited")),
+            "final_info": pl.get("final_info"),
+            "raw_record": r,
         })
 
     recent_games = []
@@ -286,6 +343,7 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
             "events_count": len(pl.get("events") or []),
             "reason": meta.get("reason") or "",
             "room_id": meta.get("room_id") or "",
+            "raw_record": r,
         })
 
     return {
@@ -319,7 +377,9 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
             "feedback_by_cat": fb_by_cat,
         },
         "trend_14d": [trend_map[d] for d in days_14],
+        "lake_files": lake_files,
         "recent_feedback": recent_feedback,
         "recent_recs": recent_recs,
+        "recent_outcomes": recent_outcomes,
         "recent_games": recent_games,
     }

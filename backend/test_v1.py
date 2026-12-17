@@ -249,6 +249,18 @@ def run():
             assert len(ov["trend_14d"]) == 14
             assert ov["recent_feedback"][0]["contact"] == "小红书@测试玩家"
             assert ov["recent_feedback"][0]["game"]["n"] == 6
+            assert len(ov["recent_outcomes"]) == 1
+            assert len(ov["lake_files"]) >= 4
+            assert "raw_record" in ov["recent_recs"][0] and "raw_record" in ov["recent_games"][0]
+
+            # 验证数据湖 .tar.gz 安全打包导出（未鉴权 401，鉴权通过返回合法 gzip 归档）
+            assert client.get("/api/admin/lake/export").status_code == 401
+            er = client.get("/api/admin/lake/export", headers={"Authorization": "Bearer SuperSecretTestToken_2026"})
+            assert er.status_code == 200 and er.headers.get("content-type") == "application/gzip"
+            import io, tarfile
+            with tarfile.open(fileobj=io.BytesIO(er.content), mode="r:gz") as tf:
+                names = tf.getnames()
+                assert any(n.startswith("lake/game/") for n in names) and any(n.startswith("lake/feedback/") for n in names), names
 
             # 连续错误 5 次触发防爆破锁定 429
             app_mod._ip_buckets["admin_fail"].clear()

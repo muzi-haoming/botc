@@ -52,10 +52,11 @@ export default function Admin() {
   const [showPwd, setShowPwd] = useState(false)
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState('feedback')
   const [chartMode, setChartMode] = useState('traffic') // traffic | ai
-  const [copiedIdx, setCopiedIdx] = useState(null)
+  const [copiedKey, setCopiedKey] = useState(null)
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'night'
@@ -102,12 +103,43 @@ export default function Admin() {
     try { sessionStorage.removeItem(TOKEN_KEY) } catch { /* 忽略 */ }
   }
 
-  function copyJson(idx, obj) {
+  function copyJson(key, obj) {
     try {
-      navigator.clipboard?.writeText(JSON.stringify(obj, null, 2))
-      setCopiedIdx(idx)
-      setTimeout(() => setCopiedIdx(null), 2000)
+      navigator.clipboard?.writeText(typeof obj === 'string' ? obj : JSON.stringify(obj, null, 2))
+      setCopiedKey(key)
+      setTimeout(() => setCopiedKey(null), 2000)
     } catch { /* 忽略 */ }
+  }
+
+  async function downloadLake() {
+    if (!token || exporting) return
+    setExporting(true)
+    setErr('')
+    try {
+      const r = await fetch('/api/admin/lake/export', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        throw new Error(typeof d.detail === 'string' ? d.detail : `导出失败（${r.status}）`)
+      }
+      const disp = r.headers.get('content-disposition') || ''
+      const m = disp.match(/filename="([^"]+)"/)
+      const filename = m ? m[1] : 'botc-lake.tar.gz'
+      const blob = await r.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setExporting(false)
+    }
   }
 
   // ---------------- 门禁登录界面 ----------------
@@ -152,7 +184,16 @@ export default function Admin() {
     )
   }
 
-  const { server, summary, trend_14d: trend, recent_feedback: fbs, recent_recs: recs, recent_games: games } = data
+  const {
+    server,
+    summary,
+    trend_14d: trend,
+    lake_files: lakeFiles = [],
+    recent_feedback: fbs = [],
+    recent_recs: recs = [],
+    recent_outcomes: outcomes = [],
+    recent_games: games = [],
+  } = data
   const llmPct = Math.min(100, Math.round((server.daily_llm_used / Math.max(1, server.daily_llm_limit)) * 100))
   const adoptPct = summary.total_outcomes ? Math.round((summary.adopted_outcomes / summary.total_outcomes) * 100) : 0
 
@@ -169,7 +210,10 @@ export default function Admin() {
             </div>
           </div>
         </div>
-        <div className="row" style={{ margin: 0 }}>
+        <div className="row wrap" style={{ margin: 0 }}>
+          <button className="primary small" onClick={downloadLake} disabled={exporting}>
+            <Icon name="copy" size={15} />{exporting ? '打包中…' : '导出数据湖 (.tar.gz)'}
+          </button>
           <button className="ghost small" onClick={() => load(token)} disabled={loading}>
             <Icon name="refresh" size={15} />{loading ? '刷新中…' : '刷新'}
           </button>
@@ -245,25 +289,32 @@ export default function Admin() {
       {/* 明细 Tab 区域 */}
       <section className="card ornate-box admin-detail-card">
         <CornerFiligree />
-        <nav className="tabs">
+        <nav className="tabs admin-tabs">
           <button className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>
             用户反馈（{fbs.length}）
           </button>
           <button className={tab === 'recs' ? 'on' : ''} onClick={() => setTab('recs')}>
-            AI 推荐日志（{recs.length}）
+            AI 推荐（{recs.length}）
+          </button>
+          <button className={tab === 'outcomes' ? 'on' : ''} onClick={() => setTab('outcomes')}>
+            采纳偏好（{outcomes.length}）
           </button>
           <button className={tab === 'games' ? 'on' : ''} onClick={() => setTab('games')}>
             归档对局（{games.length}）
+          </button>
+          <button className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>
+            数据湖文件（{lakeFiles.length}）
           </button>
         </nav>
 
         {tab === 'feedback' && (
           fbs.length === 0 ? (
-            <p className="muted center-text" style={{ padding: '32px 0' }}>还没有收到用户反馈，等小红书发完帖这里就会热闹起来啦。</p>
+            <p className="muted center-text" style={{ padding: '32px 0' }}>还没有收到用户反馈，可点击上方其他标签直接查看数据湖中的 AI 推荐、采纳偏好与归档对局。</p>
           ) : (
             <div className="admin-list">
               {fbs.map((f, idx) => {
                 const cm = CAT_META[f.category] || CAT_META.suggestion
+                const ck = `fb-${idx}`
                 return (
                   <article key={idx} className="admin-item">
                     <div className="row between wrap" style={{ margin: 0 }}>
@@ -283,8 +334,8 @@ export default function Admin() {
                         </summary>
                         <div className="row between" style={{ marginTop: 6 }}>
                           <span className="muted small">可直接复制用于本地 replay() 复现</span>
-                          <button type="button" className="ghost small" onClick={() => copyJson(idx, f.game.events)}>
-                            <Icon name="copy" size={14} />{copiedIdx === idx ? '已复制' : '复制事件 JSON'}
+                          <button type="button" className="ghost small" onClick={() => copyJson(ck, f.game.events)}>
+                            <Icon name="copy" size={14} />{copiedKey === ck ? '已复制' : '复制事件 JSON'}
                           </button>
                         </div>
                         <pre className="admin-pre">{JSON.stringify(f.game.events, null, 2)}</pre>
@@ -302,25 +353,85 @@ export default function Admin() {
             <p className="muted center-text" style={{ padding: '32px 0' }}>暂无 AI 推荐记录。</p>
           ) : (
             <div className="admin-list">
-              {recs.map((r, idx) => (
-                <article key={idx} className="admin-item">
-                  <div className="row between wrap" style={{ margin: 0 }}>
-                    <div className="row wrap" style={{ margin: 0 }}>
-                      <span className={'admin-pill ' + (r.source === 'model' ? 'good' : 'minion')}>
-                        {r.model || r.source}
-                      </span>
-                      <span className="muted small">{r.time}</span>
-                      <span className="tag">{r.n}人 · 第{r.day}夜</span>
-                      <span className="tag">{INTENT_CN[r.intent_kind] || r.intent_kind}</span>
-                      {r.fixed?.length > 0 && <span className="tag fixed">规则修正 {r.fixed.join('、')} 号</span>}
+              {recs.map((r, idx) => {
+                const ck = `rec-${idx}`
+                return (
+                  <article key={idx} className="admin-item">
+                    <div className="row between wrap" style={{ margin: 0 }}>
+                      <div className="row wrap" style={{ margin: 0 }}>
+                        <span className={'admin-pill ' + (r.source === 'model' ? 'good' : 'minion')}>
+                          {r.model || r.source}
+                        </span>
+                        <span className="muted small">{r.time}</span>
+                        <span className="tag">{r.n}人 · 第{r.day}夜</span>
+                        <span className="tag">{INTENT_CN[r.intent_kind] || r.intent_kind}</span>
+                        {r.fixed?.length > 0 && <span className="tag fixed">规则修正 {r.fixed.join('、')} 号</span>}
+                      </div>
+                      <span className="muted small">{r.latency != null ? `${Number(r.latency).toFixed(1)}s` : '-'}</span>
                     </div>
-                    <span className="muted small">{r.latency != null ? `${Number(r.latency).toFixed(1)}s` : '-'}</span>
-                  </div>
-                  {r.intent_text && <p className="small muted" style={{ margin: '6px 0 2px' }}>局势备注：{r.intent_text}</p>}
-                  {r.reason && <p className="admin-item-body">{r.reason}</p>}
-                  {r.error && <p className="warn small" style={{ margin: '4px 0 0' }}>{r.error}</p>}
-                </article>
-              ))}
+                    {r.intent_text && <p className="small muted" style={{ margin: '6px 0 2px' }}>局势备注：{r.intent_text}</p>}
+                    {r.reason && <p className="admin-item-body">{r.reason}</p>}
+                    {r.error && <p className="warn small" style={{ margin: '4px 0 0' }}>{r.error}</p>}
+                    <details className="admin-snap">
+                      <summary>展开数据湖原始记录（含模型原始输出与推荐方案 JSON）</summary>
+                      <div className="row between" style={{ marginTop: 6 }}>
+                        <span className="muted small">rec_id: {r.rec_id || '-'}</span>
+                        <button type="button" className="ghost small" onClick={() => copyJson(ck, r.raw_record)}>
+                          <Icon name="copy" size={14} />{copiedKey === ck ? '已复制' : '复制原始 JSON'}
+                        </button>
+                      </div>
+                      {r.raw_output && (
+                        <>
+                          <div className="muted small" style={{ marginTop: 8 }}>模型原始输出（raw）：</div>
+                          <pre className="admin-pre">{r.raw_output}</pre>
+                        </>
+                      )}
+                      <div className="muted small" style={{ marginTop: 8 }}>完整数据湖 JSONL 记录：</div>
+                      <pre className="admin-pre">{JSON.stringify(r.raw_record, null, 2)}</pre>
+                    </details>
+                  </article>
+                )
+              })}
+            </div>
+          )
+        )}
+
+        {tab === 'outcomes' && (
+          outcomes.length === 0 ? (
+            <p className="muted center-text" style={{ padding: '32px 0' }}>暂无采纳/微调偏好样本。</p>
+          ) : (
+            <div className="admin-list">
+              {outcomes.map((o, idx) => {
+                const ck = `out-${idx}`
+                return (
+                  <article key={idx} className="admin-item">
+                    <div className="row between wrap" style={{ margin: 0 }}>
+                      <div className="row wrap" style={{ margin: 0 }}>
+                        <span className={'admin-pill ' + (o.adopted ? (o.edited ? 'minion' : 'good') : 'outsider')}>
+                          {o.adopted ? (o.edited ? '采纳并微调' : '直接采纳') : '手动填写'}
+                        </span>
+                        <span className="muted small">{o.time}</span>
+                        <span className="tag">{o.seat}号 · {o.role || '-'}</span>
+                        <span className="tag">第 {o.day} 夜</span>
+                      </div>
+                      {o.rec_id && <span className="muted small">rec_id: {o.rec_id}</span>}
+                    </div>
+                    <p className="admin-item-body small">
+                      最终给出信息：<code>{JSON.stringify(o.final_info)}</code>
+                    </p>
+                    <details className="admin-snap">
+                      <summary>展开完整 JSONL 记录</summary>
+                      <div className="row between" style={{ marginTop: 6 }}>
+                        <span className="muted small">rec_outcome 原始信封</span>
+                        <button type="button" className="ghost small" onClick={() => copyJson(ck, o.raw_record)}>
+                          <Icon name="copy" size={14} />{copiedKey === ck ? '已复制' : '复制 JSON'}
+                        </button>
+                      </div>
+                      <pre className="admin-pre">{JSON.stringify(o.raw_record, null, 2)}</pre>
+                    </details>
+                  </article>
+                )
+              })}
             </div>
           )
         )}
@@ -329,38 +440,77 @@ export default function Admin() {
           games.length === 0 ? (
             <p className="muted center-text" style={{ padding: '32px 0' }}>暂无归档对局记录。</p>
           ) : (
-            <div className="admin-table-wrap">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>归档时间</th>
-                    <th>人数</th>
-                    <th>进度</th>
-                    <th>结果</th>
-                    <th>事件步数</th>
-                    <th>来源</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {games.map((g, idx) => (
-                    <tr key={idx}>
-                      <td className="muted small">{g.time}</td>
-                      <td><b>{g.n} 人</b></td>
-                      <td>第 {g.day} {g.phase === 'over' ? '（完局）' : g.phase === 'night' ? '夜' : '天'}</td>
-                      <td>
+            <div className="admin-list">
+              {games.map((g, idx) => {
+                const ck = `game-${idx}`
+                return (
+                  <article key={idx} className="admin-item">
+                    <div className="row between wrap" style={{ margin: 0 }}>
+                      <div className="row wrap" style={{ margin: 0 }}>
                         {g.winner ? (
                           <span className={'admin-pill ' + (g.winner === 'good' ? 'good' : 'demon')}>
                             {g.winner === 'good' ? '好人胜' : '邪恶胜'} · {g.win_reason}
                           </span>
-                        ) : <span className="muted small">未完局重开</span>}
-                      </td>
-                      <td>{g.events_count} 步</td>
-                      <td className="muted small">{g.room_id ? `房间 ${g.room_id}` : (g.reason || '-')}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        ) : (
+                          <span className="admin-pill outsider">未完局重开</span>
+                        )}
+                        <span className="muted small">{g.time}</span>
+                        <span className="tag">{g.n} 人局</span>
+                        <span className="tag">第 {g.day} 天 · {g.events_count} 步</span>
+                        {g.room_id && <span className="tag">房间 {g.room_id}</span>}
+                      </div>
+                    </div>
+                    <details className="admin-snap">
+                      <summary>展开整局原始 JSONL 记录与事件序列（{g.events_count} 条）</summary>
+                      <div className="row between" style={{ marginTop: 6 }}>
+                        <span className="muted small">可直接用于复盘重放或模型训练清洗</span>
+                        <button type="button" className="ghost small" onClick={() => copyJson(ck, g.raw_record)}>
+                          <Icon name="copy" size={14} />{copiedKey === ck ? '已复制' : '复制整局 JSON'}
+                        </button>
+                      </div>
+                      <pre className="admin-pre">{JSON.stringify(g.raw_record, null, 2)}</pre>
+                    </details>
+                  </article>
+                )
+              })}
             </div>
+          )
+        )}
+
+        {tab === 'files' && (
+          lakeFiles.length === 0 ? (
+            <p className="muted center-text" style={{ padding: '32px 0' }}>数据湖暂无落盘文件。</p>
+          ) : (
+            <>
+              <div className="row between wrap" style={{ marginBottom: 10 }}>
+                <span className="muted small">共 {lakeFiles.length} 个按天分区 JSONL 文件，总计 {server.lake_kb} KB</span>
+                <button className="primary small" onClick={downloadLake} disabled={exporting}>
+                  {exporting ? '打包中…' : '一键打包下载全部数据湖 (.tar.gz)'}
+                </button>
+              </div>
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>分区类型</th>
+                      <th>日期文件名</th>
+                      <th>记录条数</th>
+                      <th>体积</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lakeFiles.map((f, idx) => (
+                      <tr key={idx}>
+                        <td><span className="tag" style={{ marginLeft: 0 }}>{f.type}</span></td>
+                        <td><code>{f.type}/{f.name}</code></td>
+                        <td><b>{f.rows}</b> 条</td>
+                        <td className="muted small">{f.kb} KB</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         )}
       </section>
