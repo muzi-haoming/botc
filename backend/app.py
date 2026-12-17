@@ -5,6 +5,7 @@
 - 数据湖：异步追加写 JSONL（rec / rec_outcome / game），零数据库运维。
 - 前端产物（frontend/dist）由本服务直接托管。
 """
+import hmac
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+import admin_stats
 import lake
 import recommend as rec
 from game import RuleError, is_int, replay, sanitize_info, state_payload
@@ -87,9 +89,10 @@ async def body(request: Request, kind=dict):
 
 
 # ---------------- 内存限流器（单 IP 滑动窗口 + 全局每日熔断） ----------------
-_ip_buckets = {"rec": {}, "tel": {}, "fb": {}}
-_bucket_gc_at = {"rec": 0.0, "tel": 0.0, "fb": 0.0}
+_ip_buckets = {"rec": {}, "tel": {}, "fb": {}, "admin_fail": {}}
+_bucket_gc_at = {"rec": 0.0, "tel": 0.0, "fb": 0.0, "admin_fail": 0.0}
 _daily = {"day": "", "count": 0}
+ADMIN_FAIL_LIMIT = 5  # 单 IP 每小时允许最多 5 次管理员密码错误，防暴力破解
 
 
 def _client_ip(request: Request) -> str:
@@ -139,7 +142,8 @@ def health():
 
 
 @app.get("/api/meta")
-def api_meta():
+def api_meta(request: Request):
+    admin_stats.record_metric("visits", _client_ip(request))
     cfg = rec.llm_config()
     return {
         "roles": ROLES,
@@ -179,6 +183,11 @@ async def api_apply(request: Request):
     if ev.get("t") == "vote":
         ghost_voters = sorted(v for v in ev["voters"] if v in before_ghost)
         ev = {**ev, "ghost_voters": ghost_voters}
+    ip = _client_ip(request)
+    if ev.get("t") == "setup":
+        admin_stats.record_metric("setups", ip, force_flush=True)
+    else:
+        admin_stats.record_metric("applies", ip)
     new_events = [*events, ev]
     return state_payload(st, new_events)
 
@@ -244,6 +253,7 @@ async def api_recommend(request: Request):
     game_id = str(b.get("game_id") or "")
 
     allow_llm = _consume_daily_llm()
+    admin_stats.record_metric("recs", ip, force_flush=True)
     out = await rec.recommend(st, intent, exclude=exclude, allow_llm=allow_llm)
     raw = out.pop("_raw", "")
 
@@ -389,7 +399,35 @@ async def api_feedback(request: Request):
     }, client_id=str(b.get("client_id") or ""), game_id=str(b.get("game_id") or ""))
     if not ok:
         raise HTTPException(503, "反馈服务暂时繁忙，请稍后再试")
+    admin_stats.record_metric("feedbacks", _client_ip(request), force_flush=True)
     return {"ok": True}
+
+
+# ---------------- 隐蔽管理员统计接口（需 Bearer ADMIN_TOKEN，防爆破限流） ----------------
+def _check_admin_token(request: Request) -> None:
+    expected = (os.getenv("ADMIN_TOKEN") or "").strip()
+    if not expected:
+        # 未配置 ADMIN_TOKEN 时彻底隐藏接口
+        raise HTTPException(404, "Not Found")
+    ip = _client_ip(request)
+    now = time.time()
+    recent_fails = [t for t in _ip_buckets["admin_fail"].get(ip, []) if now - t < 3600]
+    if len(recent_fails) >= ADMIN_FAIL_LIMIT:
+        raise HTTPException(429, "密码错误次数过多，请 1 小时后再试")
+
+    auth = request.headers.get("authorization") or ""
+    provided = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not provided or not hmac.compare_digest(provided, expected):
+        _check_ip_rate("admin_fail", ip, ADMIN_FAIL_LIMIT + 1)
+        raise HTTPException(401, "管理员密钥不正确")
+
+
+@app.get("/api/admin/overview")
+def api_admin_overview(request: Request):
+    _check_admin_token(request)
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    used = _daily["count"] if _daily["day"] == today else 0
+    return admin_stats.build_overview(used, DAILY_LLM_LIMIT, rec.llm_config())
 
 
 # ---------------- 前端静态托管 ----------------

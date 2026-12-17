@@ -1,0 +1,417 @@
+import { useCallback, useEffect, useState } from 'react'
+import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
+import Icon, { Logo } from './Icon.jsx'
+
+const TOKEN_KEY = 'botc_admin_session_token'
+
+const CAT_META = {
+  bug: { label: '规则/计算 Bug', cls: 'demon' },
+  suggestion: { label: '功能建议/催剧本', cls: 'good' },
+  ai: { label: 'AI 推荐反馈', cls: 'minion' },
+  ui: { label: '界面/手机体验', cls: 'outsider' },
+}
+
+const INTENT_CN = {
+  balance: '平衡局势',
+  frame: '诬陷目标',
+  protect: '保护恶魔',
+  help: '给好人甜头',
+}
+
+function shortDevice(ua = '') {
+  if (!ua) return '未知设备'
+  const tags = []
+  if (/MicroMessenger/i.test(ua)) tags.push('微信')
+  if (/iPhone|iPad/i.test(ua)) tags.push('iOS')
+  else if (/Android/i.test(ua)) tags.push('Android')
+  else if (/Windows/i.test(ua)) tags.push('Windows')
+  else if (/Macintosh|Mac OS/i.test(ua)) tags.push('Mac')
+  if (/Safari/i.test(ua) && !/Chrome|CriOS/i.test(ua)) tags.push('Safari')
+  else if (/Chrome|CriOS/i.test(ua)) tags.push('Chrome')
+  return tags.join(' · ') || ua.slice(0, 28)
+}
+
+async function fetchOverview(token) {
+  const r = await fetch('/api/admin/overview', {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) {
+    const e = new Error(typeof data.detail === 'string' ? data.detail : `请求失败（${r.status}）`)
+    e.status = r.status
+    throw e
+  }
+  return data
+}
+
+export default function Admin() {
+  const [token, setToken] = useState(() => {
+    try { return sessionStorage.getItem(TOKEN_KEY) || '' } catch { return '' }
+  })
+  const [inputToken, setInputToken] = useState('')
+  const [showPwd, setShowPwd] = useState(false)
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [err, setErr] = useState('')
+  const [tab, setTab] = useState('feedback')
+  const [chartMode, setChartMode] = useState('traffic') // traffic | ai
+  const [copiedIdx, setCopiedIdx] = useState(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = 'night'
+    document.title = '司书密室 · 钟楼魔典运营统计'
+  }, [])
+
+  const load = useCallback(async (tk) => {
+    if (!tk) return
+    setLoading(true)
+    setErr('')
+    try {
+      const res = await fetchOverview(tk)
+      setData(res)
+      setToken(tk)
+      try { sessionStorage.setItem(TOKEN_KEY, tk) } catch { /* 忽略 */ }
+    } catch (e) {
+      setErr(e.message)
+      if (e.status === 401 || e.status === 404) {
+        setData(null)
+        setToken('')
+        try { sessionStorage.removeItem(TOKEN_KEY) } catch { /* 忽略 */ }
+      }
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (token && !data) load(token)
+  }, [token, data, load])
+
+  function onLogin(e) {
+    e.preventDefault()
+    const tk = inputToken.trim()
+    if (!tk) return setErr('请输入管理员密钥')
+    load(tk)
+  }
+
+  function logout() {
+    setData(null)
+    setToken('')
+    setInputToken('')
+    setErr('')
+    try { sessionStorage.removeItem(TOKEN_KEY) } catch { /* 忽略 */ }
+  }
+
+  function copyJson(idx, obj) {
+    try {
+      navigator.clipboard?.writeText(JSON.stringify(obj, null, 2))
+      setCopiedIdx(idx)
+      setTimeout(() => setCopiedIdx(null), 2000)
+    } catch { /* 忽略 */ }
+  }
+
+  // ---------------- 门禁登录界面 ----------------
+  if (!data) {
+    return (
+      <div className="admin-gate-wrap">
+        <div className="card ornate-box admin-gate">
+          <CornerFiligree />
+          <div className="admin-gate-head">
+            <Logo size={48} />
+            <div className="eyebrow home-eyebrow" style={{ marginTop: 12, marginBottom: 4 }}>STORYTELLER ARCHIVE</div>
+            <h1>司书密室</h1>
+            <p className="muted small">请输入管理员密钥以查阅运营统计、对局沉淀与用户反馈</p>
+            <OrnamentDivider />
+          </div>
+
+          <form onSubmit={onLogin} className="admin-login-form">
+            <label className="field">
+              <span>管理员密钥</span>
+              <div className="row" style={{ margin: 0 }}>
+                <input
+                  className="grow"
+                  type={showPwd ? 'text' : 'password'}
+                  autoFocus
+                  autoComplete="current-password"
+                  placeholder="输入服务器配置的 ADMIN_TOKEN"
+                  value={inputToken}
+                  onChange={(e) => setInputToken(e.target.value)}
+                />
+                <button type="button" className="ghost icon-btn" onClick={() => setShowPwd((v) => !v)} title={showPwd ? '隐藏' : '显示'}>
+                  <Icon name="eye" size={18} />
+                </button>
+              </div>
+            </label>
+            {err && <p className="warn small">{err}</p>}
+            <button type="submit" className="primary big wide" disabled={loading} style={{ marginTop: 14 }}>
+              <Icon name="shield" size={18} />{loading ? '正在验证密钥…' : '开启密室'}
+            </button>
+          </form>
+        </div>
+      </div>
+    )
+  }
+
+  const { server, summary, trend_14d: trend, recent_feedback: fbs, recent_recs: recs, recent_games: games } = data
+  const llmPct = Math.min(100, Math.round((server.daily_llm_used / Math.max(1, server.daily_llm_limit)) * 100))
+  const adoptPct = summary.total_outcomes ? Math.round((summary.adopted_outcomes / summary.total_outcomes) * 100) : 0
+
+  return (
+    <div className="admin-page">
+      <header className="admin-top">
+        <div className="admin-brand">
+          <Logo size={30} />
+          <div>
+            <div className="admin-title">司书密室 · 运营与数据湖总览</div>
+            <div className="admin-sub">
+              更新于 {server.time} · 模型 <b>{server.model}</b>{server.thinking ? '（思考）' : ''} ·
+              数据湖 {server.lake_kb} KB · 磁盘余量 {server.disk_free_gb ?? '-'} GB
+            </div>
+          </div>
+        </div>
+        <div className="row" style={{ margin: 0 }}>
+          <button className="ghost small" onClick={() => load(token)} disabled={loading}>
+            <Icon name="refresh" size={15} />{loading ? '刷新中…' : '刷新'}
+          </button>
+          <button className="ghost small" onClick={logout}>
+            <Icon name="shield" size={15} />退出锁屏
+          </button>
+        </div>
+      </header>
+
+      {err && <div className="card warn">{err}</div>}
+
+      {/* 4 宫格鎏金 KPI 卡 */}
+      <section className="admin-kpis">
+        <div className="card ornate-box kpi-card">
+          <CornerFiligree />
+          <div className="kpi-label">今日实时活跃（北京时间）</div>
+          <div className="kpi-num">{summary.today_uv} <span className="kpi-unit">独立访客</span></div>
+          <div className="kpi-meta">
+            今日开局 <b>{summary.today_setups}</b> 场 · 推进 <b>{summary.today_applies}</b> 步 · 访问 {summary.today_visits} 次
+          </div>
+        </div>
+
+        <div className="card ornate-box kpi-card">
+          <CornerFiligree />
+          <div className="kpi-label">今日 AI 额度与采纳</div>
+          <div className="kpi-num">{server.daily_llm_used} <span className="kpi-unit">/ {server.daily_llm_limit}</span></div>
+          <div className="kpi-bar"><i style={{ width: `${llmPct}%` }} /></div>
+          <div className="kpi-meta">
+            累计推荐 <b>{summary.total_recs}</b> 次（兜底 {summary.fallback_recs}） · 采纳率 <b>{adoptPct}%</b>
+          </div>
+        </div>
+
+        <div className="card ornate-box kpi-card">
+          <CornerFiligree />
+          <div className="kpi-label">对局沉淀</div>
+          <div className="kpi-num">{summary.total_games} <span className="kpi-unit">归档局</span></div>
+          <div className="kpi-meta">
+            打完 <b>{summary.completed_games}</b> 局 · 平均 <b>{summary.avg_players || '-'}</b> 人 · 累计开局 {summary.total_setups} 场
+          </div>
+        </div>
+
+        <div className="card ornate-box kpi-card">
+          <CornerFiligree />
+          <div className="kpi-label">用户反馈</div>
+          <div className="kpi-num">{summary.total_feedback} <span className="kpi-unit">条</span></div>
+          <div className="kpi-tags">
+            <span className="tag demon">Bug {summary.feedback_by_cat.bug}</span>
+            <span className="tag good">建议 {summary.feedback_by_cat.suggestion}</span>
+            <span className="tag minion">AI {summary.feedback_by_cat.ai}</span>
+            <span className="tag outsider">体验 {summary.feedback_by_cat.ui}</span>
+          </div>
+        </div>
+      </section>
+
+      {/* 近 14 天趋势 SVG 柱状图 */}
+      <section className="card ornate-box admin-chart-card">
+        <CornerFiligree />
+        <div className="row between wrap" style={{ marginTop: 0 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>近 14 天活跃趋势</h3>
+            <span className="muted small">
+              {chartMode === 'traffic' ? '鎏金柱 = 独立访客（UV） · 蓝柱 = 真实开局数' : '蓝柱 = AI 推荐次数 · 绯红柱 = 用户反馈数'}
+            </span>
+          </div>
+          <div className="row" style={{ margin: 0 }}>
+            <button className={'chip' + (chartMode === 'traffic' ? ' on' : '')} onClick={() => setChartMode('traffic')}>访客与开局</button>
+            <button className={'chip' + (chartMode === 'ai' ? ' on' : '')} onClick={() => setChartMode('ai')}>AI 与反馈</button>
+          </div>
+        </div>
+        <TrendChart rows={trend} mode={chartMode} />
+      </section>
+
+      {/* 明细 Tab 区域 */}
+      <section className="card ornate-box admin-detail-card">
+        <CornerFiligree />
+        <nav className="tabs">
+          <button className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>
+            用户反馈（{fbs.length}）
+          </button>
+          <button className={tab === 'recs' ? 'on' : ''} onClick={() => setTab('recs')}>
+            AI 推荐日志（{recs.length}）
+          </button>
+          <button className={tab === 'games' ? 'on' : ''} onClick={() => setTab('games')}>
+            归档对局（{games.length}）
+          </button>
+        </nav>
+
+        {tab === 'feedback' && (
+          fbs.length === 0 ? (
+            <p className="muted center-text" style={{ padding: '32px 0' }}>还没有收到用户反馈，等小红书发完帖这里就会热闹起来啦。</p>
+          ) : (
+            <div className="admin-list">
+              {fbs.map((f, idx) => {
+                const cm = CAT_META[f.category] || CAT_META.suggestion
+                return (
+                  <article key={idx} className="admin-item">
+                    <div className="row between wrap" style={{ margin: 0 }}>
+                      <div className="row wrap" style={{ margin: 0 }}>
+                        <span className={'admin-pill ' + cm.cls}>{cm.label}</span>
+                        <span className="muted small">{f.time}</span>
+                        <span className="tag">{f.page === 'room' ? `魔典房间 ${f.room_id}` : '首页'}</span>
+                        <span className="tag">{shortDevice(f.ua)}</span>
+                      </div>
+                      {f.contact && <span className="hint small">联系：{f.contact}</span>}
+                    </div>
+                    <p className="admin-item-body">{f.content}</p>
+                    {f.game && (
+                      <details className="admin-snap">
+                        <summary>
+                          附带脱敏对局快照：{f.game.n} 人局 · 第 {f.game.day} {f.game.phase === 'night' ? '夜' : f.game.phase === 'day' ? '天' : '（已结束）'} · 共 {f.game.events_count} 步
+                        </summary>
+                        <div className="row between" style={{ marginTop: 6 }}>
+                          <span className="muted small">可直接复制用于本地 replay() 复现</span>
+                          <button type="button" className="ghost small" onClick={() => copyJson(idx, f.game.events)}>
+                            <Icon name="copy" size={14} />{copiedIdx === idx ? '已复制' : '复制事件 JSON'}
+                          </button>
+                        </div>
+                        <pre className="admin-pre">{JSON.stringify(f.game.events, null, 2)}</pre>
+                      </details>
+                    )}
+                  </article>
+                )
+              })}
+            </div>
+          )
+        )}
+
+        {tab === 'recs' && (
+          recs.length === 0 ? (
+            <p className="muted center-text" style={{ padding: '32px 0' }}>暂无 AI 推荐记录。</p>
+          ) : (
+            <div className="admin-list">
+              {recs.map((r, idx) => (
+                <article key={idx} className="admin-item">
+                  <div className="row between wrap" style={{ margin: 0 }}>
+                    <div className="row wrap" style={{ margin: 0 }}>
+                      <span className={'admin-pill ' + (r.source === 'model' ? 'good' : 'minion')}>
+                        {r.model || r.source}
+                      </span>
+                      <span className="muted small">{r.time}</span>
+                      <span className="tag">{r.n}人 · 第{r.day}夜</span>
+                      <span className="tag">{INTENT_CN[r.intent_kind] || r.intent_kind}</span>
+                      {r.fixed?.length > 0 && <span className="tag fixed">规则修正 {r.fixed.join('、')} 号</span>}
+                    </div>
+                    <span className="muted small">{r.latency != null ? `${Number(r.latency).toFixed(1)}s` : '-'}</span>
+                  </div>
+                  {r.intent_text && <p className="small muted" style={{ margin: '6px 0 2px' }}>局势备注：{r.intent_text}</p>}
+                  {r.reason && <p className="admin-item-body">{r.reason}</p>}
+                  {r.error && <p className="warn small" style={{ margin: '4px 0 0' }}>{r.error}</p>}
+                </article>
+              ))}
+            </div>
+          )
+        )}
+
+        {tab === 'games' && (
+          games.length === 0 ? (
+            <p className="muted center-text" style={{ padding: '32px 0' }}>暂无归档对局记录。</p>
+          ) : (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>归档时间</th>
+                    <th>人数</th>
+                    <th>进度</th>
+                    <th>结果</th>
+                    <th>事件步数</th>
+                    <th>来源</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {games.map((g, idx) => (
+                    <tr key={idx}>
+                      <td className="muted small">{g.time}</td>
+                      <td><b>{g.n} 人</b></td>
+                      <td>第 {g.day} {g.phase === 'over' ? '（完局）' : g.phase === 'night' ? '夜' : '天'}</td>
+                      <td>
+                        {g.winner ? (
+                          <span className={'admin-pill ' + (g.winner === 'good' ? 'good' : 'demon')}>
+                            {g.winner === 'good' ? '好人胜' : '邪恶胜'} · {g.win_reason}
+                          </span>
+                        ) : <span className="muted small">未完局重开</span>}
+                      </td>
+                      <td>{g.events_count} 步</td>
+                      <td className="muted small">{g.room_id ? `房间 ${g.room_id}` : (g.reason || '-')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+      </section>
+    </div>
+  )
+}
+
+function TrendChart({ rows, mode }) {
+  const k1 = mode === 'traffic' ? 'uv' : 'recs'
+  const k2 = mode === 'traffic' ? 'setups' : 'feedbacks'
+  const c1 = mode === 'traffic' ? '#e3c178' : '#7aa9dc'
+  const c2 = mode === 'traffic' ? '#5f94c9' : '#e8606f'
+  const maxVal = Math.max(4, ...rows.flatMap((r) => [r[k1] || 0, r[k2] || 0]))
+  const W = 840
+  const H = 190
+  const padB = 28
+  const padT = 20
+  const plotH = H - padB - padT
+  const slotW = W / Math.max(1, rows.length)
+
+  return (
+    <div className="admin-chart-wrap">
+      <svg viewBox={`0 0 ${W} ${H}`} className="admin-chart-svg" role="img" aria-label="近 14 天趋势图">
+        {[0, 0.5, 1].map((p) => {
+          const y = padT + plotH * (1 - p)
+          return (
+            <line key={p} x1="0" y1={y} x2={W} y2={y} stroke="rgba(212,175,106,0.14)" strokeDasharray={p === 0 ? undefined : '4 4'} />
+          )
+        })}
+        {rows.map((r, i) => {
+          const x = i * slotW + slotW * 0.18
+          const bw = Math.max(8, slotW * 0.28)
+          const v1 = r[k1] || 0
+          const v2 = r[k2] || 0
+          const h1 = (v1 / maxVal) * plotH
+          const h2 = (v2 / maxVal) * plotH
+          return (
+            <g key={r.day}>
+              <rect x={x} y={padT + plotH - h1} width={bw} height={Math.max(2, h1)} rx="3" fill={c1} opacity={v1 ? 0.92 : 0.22} />
+              {v1 > 0 && (
+                <text x={x + bw / 2} y={padT + plotH - h1 - 5} textAnchor="middle" fontSize="11" fill={c1} fontWeight="700">{v1}</text>
+              )}
+              <rect x={x + bw + 4} y={padT + plotH - h2} width={bw} height={Math.max(2, h2)} rx="3" fill={c2} opacity={v2 ? 0.92 : 0.22} />
+              {v2 > 0 && (
+                <text x={x + bw + 4 + bw / 2} y={padT + plotH - h2 - 5} textAnchor="middle" fontSize="11" fill={c2} fontWeight="700">{v2}</text>
+              )}
+              <text x={x + bw + 2} y={H - 8} textAnchor="middle" fontSize="11" fill="#a99bb8">{r.label}</text>
+            </g>
+          )
+        })}
+      </svg>
+    </div>
+  )
+}

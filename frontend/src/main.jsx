@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
 import { createRoom, listRooms } from './api.js'
+import Admin from './Admin.jsx'
 import Home from './Home.jsx'
 import Storyteller from './Storyteller.jsx'
 import { Splash } from './ui.jsx'
@@ -23,6 +24,8 @@ function App() {
   }, [])
 
   useEffect(() => {
+    if (path === '/admin' || path === '/admin/') return
+    if (meta) return
     let t
     const load = () => fetch('/api/meta')
       .then((r) => { if (!r.ok) throw new Error(); return r.json() })
@@ -30,7 +33,7 @@ function App() {
       .catch(() => { setErr(true); t = setTimeout(load, 3000) })
     load()
     return () => clearTimeout(t)
-  }, [])
+  }, [path, meta])
 
   // 兼容旧链接 #/play / #/st：自动跳到最近房间或新建一个房间
   useEffect(() => {
@@ -40,6 +43,8 @@ function App() {
     }
   }, [path])
 
+  // 隐蔽管理员统计路由（#/admin），不依赖 /api/meta，避免计入普通访客访问量
+  if (path === '/admin' || path === '/admin/') return <Admin />
   if (!meta) return err ? <Splash title="连不上服务器"><p>检查一下网络，页面会自动重试。</p></Splash> : <Splash loading />
   const m = path.match(/^\/room\/([A-Za-z0-9]{6})\/?$/)
   if (m) return <Storyteller key={m[1].toUpperCase()} meta={meta} roomId={m[1].toUpperCase()} />

@@ -231,6 +231,34 @@ def run():
         assert fb_row["payload"]["contact"] == "小红书@测试玩家"
         assert fb_row["payload"]["game"]["events"][0]["names"] == ["1号", "2号", "3号", "4号", "5号", "6号"]
 
+        # 11. 验证隐蔽管理员统计接口：未配密钥 404 → 错密钥 401 → 连续错 5 次 429 锁定 → 换 IP 正确密钥 200
+        import admin_stats as adm_mod
+        os.environ.pop("ADMIN_TOKEN", None)
+        assert client.get("/api/admin/overview").status_code == 404
+
+        os.environ["ADMIN_TOKEN"] = "SuperSecretTestToken_2026"
+        try:
+            # 正确密钥验证聚合统计准确
+            r = client.get("/api/admin/overview", headers={"Authorization": "Bearer SuperSecretTestToken_2026"})
+            assert r.status_code == 200, r.text
+            ov = r.json()
+            assert ov["summary"]["total_games"] == 1
+            assert ov["summary"]["total_recs"] >= 1
+            assert ov["summary"]["total_feedback"] == 1
+            assert ov["summary"]["today_setups"] >= 1
+            assert len(ov["trend_14d"]) == 14
+            assert ov["recent_feedback"][0]["contact"] == "小红书@测试玩家"
+            assert ov["recent_feedback"][0]["game"]["n"] == 6
+
+            # 连续错误 5 次触发防爆破锁定 429
+            app_mod._ip_buckets["admin_fail"].clear()
+            for _ in range(5):
+                assert client.get("/api/admin/overview", headers={"Authorization": "Bearer wrong"}).status_code == 401
+            assert client.get("/api/admin/overview", headers={"Authorization": "Bearer SuperSecretTestToken_2026"}).status_code == 429
+        finally:
+            os.environ.pop("ADMIN_TOKEN", None)
+            adm_mod._reset_cache_for_tests()
+
         print("V1 端到端测试全部通过")
 
 
