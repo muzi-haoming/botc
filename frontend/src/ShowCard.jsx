@@ -4,7 +4,7 @@ import Astrolabe from './Astrolabe.jsx'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
 import tokenBlue from './assets/art/token_blue.jpg'
 import tokenRed from './assets/art/token_red.jpg'
-import { cn, fmtInfo, isEvil, seatName, TEAM_CN, teamOf } from './util.js'
+import { cn, fmtInfo, isEvil, roleObj, seatName, TEAM_CN, teamOf } from './util.js'
 
 function seatPos(i, n, rx = 41.5, ry = 41.5) {
   const a = (i / n) * Math.PI * 2 - Math.PI / 2
@@ -22,10 +22,14 @@ export default function ShowCard({ meta, s, card, close }) {
 
   if (!card) return null
   const seat = card.seat
-  // 发身份时，酒鬼必须看到他以为的镇民，绝不暴露“酒鬼”
+  // 发身份时：酒鬼自动看假镇民，疯子自动看假恶魔，绝不暴露真实身份！
   const realRole = seat ? s.roles[seat] : card.role
-  const shownRole = card.type === 'role' && realRole === 'drunk' ? s.drunk_as : (card.role || realRole)
-  const roleObj = shownRole ? meta.roles[shownRole] : null
+  const shownRole = card.type === 'role'
+    ? (realRole === 'drunk' ? s.drunk_as : realRole === 'lunatic' ? s.lunatic_as : (card.role || realRole))
+    : (card.role || realRole)
+  const rObj = roleObj(meta, shownRole)
+  const infoStr = card.type === 'info' ? fmtInfo(meta, shownRole, card.info, s.names) : ''
+  const isMultiline = infoStr.includes('\n')
 
   return (
     <div className="show-card" role="dialog" aria-modal="true" aria-label="全屏展示卡">
@@ -34,18 +38,24 @@ export default function ShowCard({ meta, s, card, close }) {
         {card.eyebrow && <div className="eyebrow">{card.eyebrow}</div>}
         <OrnamentDivider />
 
-        {card.type === 'role' && roleObj && <>
+        {card.type === 'role' && rObj && <>
           <div className="eyebrow">{seatName(s.names, seat)} · 你的身份</div>
-          <Companion role={shownRole} team={roleObj.team} mood="awake" size={140} />
-          <div className={'show-team ' + roleObj.team}>{TEAM_CN[roleObj.team]}</div>
-          <h1 className={'show-big ' + roleObj.team}>{roleObj.cn}</h1>
-          <p className="show-ability">{roleObj.ability}</p>
+          <Companion role={shownRole} team={rObj.team} mood="awake" size={140} />
+          <div className={'show-team ' + rObj.team}>{TEAM_CN[rObj.team]}</div>
+          <h1 className={'show-big ' + rObj.team}>{rObj.cn}</h1>
+          <p className="show-ability">{rObj.ability}</p>
         </>}
 
         {card.type === 'info' && <>
-          <div className="eyebrow">{seat ? `${seatName(s.names, seat)} · ` : ''}{roleObj ? roleObj.cn : '夜晚信息'}</div>
-          {roleObj && <Companion role={shownRole} team={roleObj.team} mood="awake" size={110} />}
-          <h1 className="show-big info-text">{fmtInfo(meta, shownRole, card.info, s.names)}</h1>
+          <div className="eyebrow">{seat ? `${seatName(s.names, seat)} · ` : ''}{rObj ? rObj.cn : '信息'}</div>
+          {rObj && <Companion role={shownRole} team={rObj.team} mood="awake" size={110} />}
+          {isMultiline ? (
+            <div className="show-multiline">
+              {infoStr.split('\n').map((line, i) => <p key={i} className="show-line-big">{line}</p>)}
+            </div>
+          ) : (
+            <h1 className="show-big info-text">{infoStr}</h1>
+          )}
         </>}
 
         {card.type === 'ack' && <>
@@ -78,9 +88,9 @@ function SpyGrimoireRing({ meta, s }) {
           const pos = seatPos(i, n)
           const tok = isEvil(meta, role) ? tokenRed : tokenBlue
           const marks = []
-          if (s.poisoned === x) marks.push(['毒', 'poison'])
-          if (s.protected === x) marks.push(['护', 'protect'])
-          if (role === 'drunk') marks.push(['醉', 'drunk'])
+          if ((s.poisoned_seats || []).includes(x) || s.poisoned === x) marks.push(['毒', 'poison'])
+          if ((s.protected_seats || []).includes(x) || s.protected === x) marks.push(['护', 'protect'])
+          if ((s.drunk_seats || []).includes(x) || role === 'drunk') marks.push(['醉', 'drunk'])
           if (s.red_herring === x) marks.push(['鲱', 'herring'])
           if (Object.values(s.master || {}).includes(x)) marks.push(['主', 'master'])
           if (dead && s.ghost.includes(x)) marks.push(['票', 'ghost'])

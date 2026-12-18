@@ -1,17 +1,49 @@
 import { useState } from 'react'
-import { cn, seatName } from './util.js'
+import { clientId, req } from './api.js'
+import { cn, getEd, seatName, TEAM_CN } from './util.js'
 import Icon from './Icon.jsx'
 import Companion, { ST_LINES } from './Companion.jsx'
 
-export default function DayPanel({ meta, s, sel, setSel, mode, setMode, send, busy }) {
+export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, send, busy, onShow }) {
   const [spyTf, setSpyTf] = useState(false)
   const [recDemon, setRecDemon] = useState(false)
+  const [pacifistSave, setPacifistSave] = useState(false)
+
+  // BMR / S&V 白天技能表单状态
+  const [gossipBy, setGossipBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'gossip')?.[0] || '')
+  const [gossipStmt, setGossipStmt] = useState('')
+  const [gossipTrue, setGossipTrue] = useState(false)
+
+  const [savantBy, setSavantBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'savant')?.[0] || '')
+  const [savantText, setSavantText] = useState('')
+  const [savantIntent, setSavantIntent] = useState('balance')
+  const [savantAi, setSavantAi] = useState(null)
+  const [savantBusy, setSavantBusy] = useState(false)
+  const [savantErr, setSavantErr] = useState(null)
+
+  const [artistBy, setArtistBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'artist')?.[0] || '')
+  const [artistQ, setArtistQ] = useState('')
+  const [artistAns, setArtistAns] = useState('是')
+
+  const [jugBy, setJugBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'juggler')?.[0] || '')
+  const [jugList, setJugList] = useState([{ seat: '', role: '' }])
+
+  const [deadBy, setDeadBy] = useState('')
+  const [deadTarget, setDeadTarget] = useState('')
+
+  const ed = s.edition || 'tb'
+  const edTeams = getEd(meta, ed).teams
   const need = Math.ceil(s.alive.length / 2)
   const votes = Object.entries(s.votes || {}).map(([x, v]) => [+x, v]).sort((a, b) => b[1] - a[1])
   const top = votes[0]?.[1] || 0
   const leaders = votes.filter(([, v]) => v === top)
   const willExecute = !s.day_closed && top >= need && leaders.length === 1 ? leaders[0][0] : null
   const name = (x) => seatName(s.names, x)
+  const seats = Array.from({ length: s.n }, (_, i) => i + 1)
+  const deadSeats = seats.filter((x) => !s.alive.includes(x))
+
+  const hasAlivePacifist = ed === 'bmr' && s.alive.some((x) => s.roles[x] === 'pacifist')
+  const willExecGood = willExecute != null && (s.alignments?.[willExecute] || 'good') !== 'evil'
 
   if (s.current != null) {
     return (
@@ -37,6 +69,28 @@ export default function DayPanel({ meta, s, sel, setSel, mode, setMode, send, bu
   const needSpy = mode === 'nominate' && b && s.alive.includes(b) && s.roles[b] === 'virgin' && !s.virgin_used && s.roles[a] === 'spy'
   const needRec = mode === 'slayer' && b && s.roles[a] === 'slayer' && !s.slayer_used && s.roles[b] === 'recluse'
 
+  async function genSavantAi() {
+    const seat = +savantBy
+    if (!seat) return setSavantErr('请先选择博学者座位')
+    setSavantBusy(true); setSavantErr(null)
+    try {
+      const r = await req('/api/savant_recommend', {
+        events: s.events,
+        seat,
+        intent: { kind: savantIntent },
+        client_id: clientId(),
+        game_id: gid || '',
+      })
+      setSavantAi(r)
+      setSavantText(r.display_text || '')
+      if (r.error) setSavantErr(r.error)
+    } catch (e) {
+      setSavantErr(e.message)
+    } finally {
+      setSavantBusy(false)
+    }
+  }
+
   return (
     <div className="step">
       <div className="card">
@@ -45,6 +99,10 @@ export default function DayPanel({ meta, s, sel, setSel, mode, setMode, send, bu
             say={s.day_closed ? '今天的审判结束了，准备入夜吧。' : '天亮了，让大家自由讨论。'} />
           <div><div className="eyebrow">第 {s.day} 天</div><h2>{s.day_closed ? `今天已处决 ${name(s.executed)}` : '提名与投票'}</h2></div>
         </div>
+
+        {s.mastermind_day && <p className="warn">主谋加时日生效中：今天若处决善良玩家则邪恶获胜，处决邪恶或无人处决则善良获胜！</p>}
+        {s.vortox_active && !s.day_closed && <p className="warn">涡流在场提醒：今天若无人被处决，邪恶阵营将直接获胜！</p>}
+        {s.witch_cursed && s.alive.length > 3 && <p className="hint">女巫诅咒：{name(s.witch_cursed)} 今天发起提名将立即死亡。</p>}
         <p className="muted">存活 {s.alive.length} 人 · 处决至少 {need} 票 · 每人每天提名一次、被提名一次</p>
 
         {votes.length > 0 && (
@@ -56,11 +114,21 @@ export default function DayPanel({ meta, s, sel, setSel, mode, setMode, send, bu
         {!mode && (
           <div className="row wrap">
             <button disabled={s.day_closed} onClick={() => { setMode('nominate'); setSel([]) }}>提名</button>
-            <button onClick={() => { setMode('slayer'); setSel([]) }}>公开开枪（猎手）</button>
+            {ed === 'tb' && <button onClick={() => { setMode('slayer'); setSel([]) }}>公开开枪（猎手）</button>}
+            {ed === 'bmr' && <>
+              <button onClick={() => setMode('gossip')}>造谣声明（造谣者）</button>
+              {deadSeats.length > 0 && <button onClick={() => { setMode('moonchild'); setDeadBy(Object.entries(s.roles).find(([x, r]) => r === 'moonchild' && !s.alive.includes(+x))?.[0] || String(deadSeats[0])); setDeadTarget('') }}>月之子选人</button>}
+            </>}
+            {ed === 'snv' && <>
+              <button onClick={() => setMode('savant')}>博学者拜访（含 AI）</button>
+              {!s.artist_used && <button onClick={() => setMode('artist')}>艺术家提问</button>}
+              {s.day === 1 && <button onClick={() => setMode('juggler')}>杂耍猜测</button>}
+              {deadSeats.length > 0 && <button onClick={() => { setMode('klutz'); setDeadBy(Object.entries(s.roles).find(([x, r]) => r === 'klutz' && !s.alive.includes(+x))?.[0] || String(deadSeats[0])); setDeadTarget('') }}>呆瓜选人</button>}
+            </>}
           </div>
         )}
 
-        {mode && (
+        {(mode === 'nominate' || mode === 'slayer') && (
           <div className="card inner">
             <p>{mode === 'nominate' ? '先点提名者，再点被提名者：' : '先点开枪者，再点目标：'}
               <b>{a ? name(a) : '？'} → {b ? name(b) : '？'}</b></p>
@@ -78,9 +146,167 @@ export default function DayPanel({ meta, s, sel, setSel, mode, setMode, send, bu
           </div>
         )}
 
+        {mode === 'gossip' && (
+          <div className="card inner">
+            <h4>记录公开造谣声明（造谣者）</h4>
+            <label className="field"><span>发言玩家</span>
+              <select value={gossipBy} onChange={(e) => setGossipBy(e.target.value)}>
+                <option value="">选存活玩家</option>
+                {s.alive.map((x) => <option key={x} value={x}>{name(x)}（{cn(meta, s.roles[x])}）</option>)}
+              </select>
+            </label>
+            <label className="field"><span>公开声明内容</span>
+              <input maxLength={120} placeholder="例如：3号和5号之中至少有一名邪恶玩家" value={gossipStmt} onChange={(e) => setGossipStmt(e.target.value)} />
+            </label>
+            <label className="chk"><input type="checkbox" checked={gossipTrue} onChange={(e) => setGossipTrue(e.target.checked)} />此声明客观为真（若是清醒造谣者，今晚将由说书人致死一人）</label>
+            <div className="row">
+              <button className="primary" disabled={busy || !gossipBy || !gossipStmt.trim()}
+                onClick={async () => { if (await send({ t: 'gossip', by: +gossipBy, statement: gossipStmt.trim(), is_true: gossipTrue })) { setGossipStmt(''); setGossipTrue(false) } }}>确认记录</button>
+              <button className="ghost" onClick={() => setMode(null)}>取消</button>
+            </div>
+          </div>
+        )}
+
+        {(mode === 'moonchild' || mode === 'klutz') && (
+          <div className="card inner">
+            <h4>{mode === 'moonchild' ? '月之子死亡选人' : '呆瓜死亡选人'}</h4>
+            <div className="row wrap">
+              <select value={deadBy} onChange={(e) => setDeadBy(e.target.value)}>
+                <option value="">选择死亡玩家</option>
+                {deadSeats.map((x) => <option key={x} value={x}>{name(x)}（{cn(meta, s.roles[x])}）</option>)}
+              </select>
+              <span>指定存活玩家</span>
+              <select value={deadTarget} onChange={(e) => setDeadTarget(e.target.value)}>
+                <option value="">选目标</option>
+                {s.alive.map((x) => <option key={x} value={x}>{name(x)}（{cn(meta, s.roles[x])}）</option>)}
+              </select>
+            </div>
+            <p className="muted small">{mode === 'moonchild' ? '若选到善良玩家，今晚将由月之子诅咒死亡。' : '若选到邪恶玩家，邪恶阵营立即获胜！'}</p>
+            <div className="row">
+              <button className="primary" disabled={busy || !deadBy || !deadTarget}
+                onClick={() => send({ t: mode, by: +deadBy, target: +deadTarget })}>确认</button>
+              <button className="ghost" onClick={() => setMode(null)}>取消</button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'savant' && (
+          <div className="card inner savant-box">
+            <div className="row between wrap" style={{ marginTop: 0 }}>
+              <h4 style={{ margin: 0 }}>博学者拜访 · 真假双声明</h4>
+              <span className="tag">{s.vortox_active ? '涡流生效：建议两条全假' : '一条为真 · 一条为假'}</span>
+            </div>
+            <div className="row wrap">
+              <select value={savantBy} onChange={(e) => setSavantBy(e.target.value)}>
+                <option value="">选择博学者座位</option>
+                {s.alive.map((x) => <option key={x} value={x}>{name(x)}（{cn(meta, s.roles[x])}）</option>)}
+              </select>
+              <select value={savantIntent} onChange={(e) => setSavantIntent(e.target.value)} aria-label="控场意图">
+                <option value="balance">意图：平衡</option>
+                <option value="protect">意图：保护恶魔</option>
+                <option value="help">意图：给好人甜头</option>
+              </select>
+              <button type="button" className="ghost" disabled={savantBusy || !savantBy} onClick={genSavantAi}>
+                {savantBusy ? 'AI 拟稿中…' : 'AI 生成双声明'}
+              </button>
+            </div>
+            {savantAi && (
+              <div className="hint small">
+                <b>{savantAi.source === 'model' ? savantAi.model : '本地兜底'}</b>：{savantAi.reason}
+                {!savantAi.vortox && <><br />真句：{savantAi.truth} ｜ 假句：{savantAi.lie}</>}
+              </div>
+            )}
+            {savantErr && <p className="warn small">{savantErr}</p>}
+            <textarea rows={3} placeholder="1. 第一条声明&#10;2. 第二条声明" value={savantText} onChange={(e) => setSavantText(e.target.value)} />
+            <div className="row wrap">
+              <button type="button" className="ghost" disabled={!savantText.trim()}
+                onClick={() => onShow?.({ type: 'info', seat: +savantBy || null, role: 'savant', info: { text: savantText.trim() } })}>
+                <Icon name="eye" size={16} />亮屏给博学者看
+              </button>
+              <button className="primary" disabled={busy || !savantBy || savantText.trim().length < 2}
+                onClick={async () => { if (await send({ t: 'savant', by: +savantBy, text: savantText.trim() })) { setSavantText(''); setSavantAi(null) } }}>确认记录</button>
+              <button className="ghost" onClick={() => setMode(null)}>取消</button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'artist' && (
+          <div className="card inner">
+            <h4>艺术家一次性提问</h4>
+            <label className="field"><span>提问玩家</span>
+              <select value={artistBy} onChange={(e) => setArtistBy(e.target.value)}>
+                <option value="">选择艺术家座位</option>
+                {s.alive.map((x) => <option key={x} value={x}>{name(x)}（{cn(meta, s.roles[x])}）</option>)}
+              </select>
+            </label>
+            <label className="field"><span>是非题内容</span>
+              <input maxLength={160} placeholder="例如：1号到4号之中有恶魔吗？" value={artistQ} onChange={(e) => setArtistQ(e.target.value)} />
+            </label>
+            <div className="row wrap">
+              <span>说书人回答：</span>
+              {['是', '否', '未知'].map((ans) => (
+                <button key={ans} type="button" className={'num-btn' + (artistAns === ans ? ' on' : '')} onClick={() => setArtistAns(ans)}>{ans}</button>
+              ))}
+            </div>
+            <div className="row wrap">
+              <button type="button" className="ghost" disabled={!artistQ.trim()}
+                onClick={() => onShow?.({ type: 'info', seat: +artistBy || null, role: 'artist', info: { text: `问：${artistQ.trim()}\n答：${artistAns}` } })}>
+                <Icon name="eye" size={16} />亮屏展示答案
+              </button>
+              <button className="primary" disabled={busy || !artistBy || !artistQ.trim()}
+                onClick={async () => { if (await send({ t: 'artist', by: +artistBy, question: artistQ.trim(), answer: artistAns })) setArtistQ('') }}>确认记录</button>
+              <button className="ghost" onClick={() => setMode(null)}>取消</button>
+            </div>
+          </div>
+        )}
+
+        {mode === 'juggler' && (
+          <div className="card inner">
+            <h4>第一天公开杂耍猜测（1–5 组）</h4>
+            <label className="field"><span>杂耍艺人座位</span>
+              <select value={jugBy} onChange={(e) => setJugBy(e.target.value)}>
+                <option value="">选择存活玩家</option>
+                {s.alive.map((x) => <option key={x} value={x}>{name(x)}（{cn(meta, s.roles[x])}）</option>)}
+              </select>
+            </label>
+            {jugList.map((g, idx) => (
+              <div key={idx} className="row wrap">
+                <select value={g.seat} onChange={(e) => { const v = [...jugList]; v[idx] = { ...g, seat: e.target.value }; setJugList(v) }}>
+                  <option value="">座位</option>
+                  {seats.map((x) => <option key={x} value={x}>{name(x)}</option>)}
+                </select>
+                <span>是</span>
+                <select value={g.role} onChange={(e) => { const v = [...jugList]; v[idx] = { ...g, role: e.target.value }; setJugList(v) }}>
+                  <option value="">猜角色</option>
+                  {Object.entries(edTeams).map(([t, rs]) => (
+                    <optgroup key={t} label={TEAM_CN[t]}>{rs.map((r) => <option key={r} value={r}>{cn(meta, r)}</option>)}</optgroup>
+                  ))}
+                </select>
+                {jugList.length > 1 && <button type="button" className="ghost small" onClick={() => setJugList(jugList.filter((_, i) => i !== idx))}>删</button>}
+              </div>
+            ))}
+            {jugList.length < 5 && (
+              <button type="button" className="ghost small" onClick={() => setJugList([...jugList, { seat: '', role: '' }])}>+ 增加一条猜测</button>
+            )}
+            <div className="row">
+              <button className="primary" disabled={busy || !jugBy || jugList.some((g) => !g.seat || !g.role)}
+                onClick={() => send({ t: 'juggler', by: +jugBy, guesses: jugList.map((g) => ({ seat: +g.seat, role: g.role })) })}>确认记录</button>
+              <button className="ghost" onClick={() => setMode(null)}>取消</button>
+            </div>
+          </div>
+        )}
+
         <hr />
         <p>{s.day_closed ? '准备入夜。' : willExecute ? `结束白天将处决 ${name(willExecute)}（${cn(meta, s.roles[willExecute])}）` : '目前没有人达到处决条件，结束白天将无人处决。'}</p>
-        <button className="primary" disabled={busy} onClick={() => send({ t: 'end_day' })}><Icon name="moon" />结束白天，入夜</button>
+        {hasAlivePacifist && willExecGood && (
+          <label className="chk">
+            <input type="checkbox" checked={pacifistSave} onChange={(e) => setPacifistSave(e.target.checked)} />
+            和平主义者生效：保下 {name(willExecute)} 免于处决死亡
+          </label>
+        )}
+        <button className="primary" disabled={busy} onClick={() => send({ t: 'end_day', ...(pacifistSave ? { pacifist_save: true } : {}) })}>
+          <Icon name="moon" />结束白天，入夜
+        </button>
       </div>
     </div>
   )

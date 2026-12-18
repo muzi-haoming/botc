@@ -23,7 +23,7 @@ import admin_stats
 import lake
 import recommend as rec
 from game import RuleError, is_int, replay, sanitize_info, state_payload
-from roles import BY_TEAM, COMPOSITION, FIRST_NIGHT, OTHER_NIGHTS, ROLES
+from roles import ALL_ROLES, BY_TEAM, COMPOSITION, EDITION_ORDER, EDITIONS, FIRST_NIGHT, OTHER_NIGHTS, ROLES
 
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -147,6 +147,9 @@ def api_meta(request: Request):
     cfg = rec.llm_config()
     return {
         "roles": ROLES,
+        "all_roles": ALL_ROLES,
+        "editions": EDITIONS,
+        "edition_order": EDITION_ORDER,
         "teams": BY_TEAM,
         "composition": COMPOSITION,
         "first_night": FIRST_NIGHT,
@@ -226,10 +229,10 @@ def _validate_exclude(raw, st):
         if not (1 <= seat <= st.n):
             raise HTTPException(400, "排除方案座位不合法")
         role = st.acting(seat)
-        if not ROLES[role]["info"]:
+        if not ALL_ROLES[role]["info"]:
             raise HTTPException(400, "排除方案包含非信息位")
         try:
-            clean[str(seat)] = sanitize_info(role, seat, v, st.n)
+            clean[str(seat)] = sanitize_info(role, seat, v, st.n, ed_id=st.ed)
         except RuleError as e:
             raise HTTPException(400, f"排除方案信息不合法：{e}")
     return clean or None
@@ -257,8 +260,9 @@ async def api_recommend(request: Request):
     out = await rec.recommend(st, intent, exclude=exclude, allow_llm=allow_llm)
     raw = out.pop("_raw", "")
 
-    # 异步/轻量追加数据湖（玩家姓名已脱敏，用于未来模型训练）
+    # 异步/轻量追加数据湖（玩家姓名已脱敏，附带剧本 ID，用于未来模型训练）
     lake.append("rec", {
+        "edition": st.ed,
         "rec_id": out.get("rec_id"),
         "day": st.day,
         "n": st.n,
@@ -276,18 +280,56 @@ async def api_recommend(request: Request):
     return out
 
 
+@app.post("/api/savant_recommend")
+async def api_savant_recommend(request: Request):
+    """《梦殒春宵》博学者专属 AI 双声明生成（共用单 IP 限流与每日熔断）。"""
+    ip = _client_ip(request)
+    if not _check_ip_rate("rec", ip, REC_RATE_PER_IP):
+        raise HTTPException(429, "推荐请求太频繁，请稍后再试")
+    b = await body(request)
+    events = b.get("events")
+    if not isinstance(events, list) or not events:
+        raise HTTPException(400, "请先开局")
+    st = replay(events)
+    if st.phase != "day" or st.ed != "snv":
+        raise HTTPException(400, "仅《梦殒春宵》白天可生成博学者声明")
+    seat = b.get("seat")
+    if not (is_int(seat) and 1 <= seat <= st.n):
+        raise HTTPException(400, "博学者座位不合法")
+    intent = _validate_intent(b.get("intent") or {"kind": "balance"}, st.n)
+    allow_llm = _consume_daily_llm()
+    admin_stats.record_metric("recs", ip, force_flush=True)
+    out = await rec.recommend_savant(st, seat, intent, allow_llm=allow_llm)
+    raw = out.pop("_raw", "")
+    lake.append("rec", {
+        "edition": st.ed,
+        "rec_id": out.get("rec_id"),
+        "kind": "savant",
+        "day": st.day,
+        "n": st.n,
+        "seat": seat,
+        "intent": intent,
+        "model": out.get("model"),
+        "latency": out.get("latency"),
+        "raw": raw,
+        "candidate": {"infos": {str(seat): {"text": out.get("display_text")}}, "reason": out.get("reason"), "source": out.get("source")},
+        "error": out.get("error"),
+    }, client_id=str(b.get("client_id") or ""), game_id=str(b.get("game_id") or ""))
+    return out
+
+
 # ---------------- 数据湖异步遥测接口 ----------------
-def _sanitize_outcome_info(raw, role, seat):
+def _sanitize_outcome_info(raw, role, seat, ed_id="tb"):
     if raw is None:
         return None
     if not isinstance(raw, dict):
         return None
-    if role and seat and ROLES.get(role, {}).get("info"):
+    if role and seat and ALL_ROLES.get(role, {}).get("info"):
         try:
-            return sanitize_info(role, seat, raw, 15)
+            return sanitize_info(role, seat, raw, 15, ed_id=ed_id)
         except RuleError:
             pass
-    allowed = {k: raw[k] for k in ("players", "player", "role", "number", "yes", "none") if k in raw}
+    allowed = {k: raw[k] for k in ("players", "player", "role", "roles", "number", "yes", "none", "text") if k in raw}
     if not allowed or len(json.dumps(allowed, ensure_ascii=False)) > 512:
         return None
     return allowed
@@ -306,15 +348,17 @@ async def api_telemetry_outcome(request: Request):
     if seat is not None and not (is_int(seat) and 1 <= seat <= 15):
         return {"ok": False}
     role = b.get("role")
-    if role is not None and (not isinstance(role, str) or role not in ROLES):
+    if role is not None and (not isinstance(role, str) or role not in ALL_ROLES):
         return {"ok": False}
+    ed_id = b.get("edition") if b.get("edition") in EDITIONS else (ALL_ROLES[role]["edition"] if role else "tb")
     day = b.get("day")
     if day is not None and not (is_int(day) and 0 <= day <= 50):
         return {"ok": False}
-    final_info = _sanitize_outcome_info(b.get("final_info"), role, seat)
+    final_info = _sanitize_outcome_info(b.get("final_info"), role, seat, ed_id=ed_id)
     if b.get("final_info") is not None and final_info is None:
         return {"ok": False}
     lake.append("rec_outcome", {
+        "edition": ed_id,
         "rec_id": rec_id,
         "seat": seat,
         "role": role,
@@ -343,6 +387,7 @@ async def api_telemetry_game(request: Request):
     if isinstance(raw_meta.get("room_id"), str) and _ROOM_ID_RE.match(raw_meta["room_id"]):
         meta["room_id"] = raw_meta["room_id"]
     lake.append("game", {
+        "edition": st.ed,
         "n": st.n,
         "phase": st.phase,
         "day": st.day,

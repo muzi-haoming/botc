@@ -1934,3 +1934,49 @@ button.seat.medallion.small, .seat.medallion.small {
 .admin-tabs button {
   flex: 1 1 130px;
 }
+
+
+/* ==================== 多剧本扩展状态徽标、博学者与临场裁决 ==================== */
+.marks i.da { background: #6b3d8c; color: #f4e6ff; }
+.marks i.witch { background: #9b1d45; color: #ffe3ec; }
+.marks i.grandchild { background: #2c6d75; color: #d9fbff; }
+.marks i.twin { background: #2a5f9e; color: #e2f1ff; }
+.marks i.mad { background: #b4651d; color: #fff1dc; }
+.marks i.halfdead { background: #4c3b5c; color: #f6dc9b; border: 1px solid rgba(230, 184, 96, 0.55); }
+
+.st-adjust-box {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed rgba(212, 175, 106, 0.34);
+  background: rgba(15, 11, 23, 0.45);
+}
+.st-adjust-box > summary {
+  cursor: pointer;
+  color: var(--sel);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.savant-box textarea {
+  margin-top: 8px;
+  line-height: 1.65;
+}
+.show-multiline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 18px auto 10px;
+  max-width: 24em;
+  text-align: left;
+}
+.show-line-big {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(1.35rem, 3.6vw, 2.05rem);
+  line-height: 1.5;
+  color: var(--ink);
+  padding: 10px 14px;
+  border-left: 3px solid var(--sel);
+  background: rgba(230, 184, 96, 0.08);
+  border-radius: 0 8px 8px 0;
+}

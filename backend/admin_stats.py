@@ -283,6 +283,7 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
             "room_id": pl.get("room_id") or "",
             "ua": pl.get("ua") or "",
             "game": {
+                "edition": g.get("edition") or "tb",
                 "n": g.get("n"),
                 "phase": g.get("phase"),
                 "day": g.get("day"),
@@ -298,6 +299,7 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
         intent = pl.get("intent") or {}
         recent_recs.append({
             "time": _fmt_cn(r.get("ts")),
+            "edition": pl.get("edition") or "tb",
             "rec_id": pl.get("rec_id") or "",
             "n": pl.get("n"),
             "day": pl.get("day"),
@@ -319,6 +321,7 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
         pl = r.get("payload") or {}
         recent_outcomes.append({
             "time": _fmt_cn(r.get("ts")),
+            "edition": pl.get("edition") or "tb",
             "rec_id": pl.get("rec_id") or "",
             "seat": pl.get("seat"),
             "role": pl.get("role") or "",
@@ -335,6 +338,7 @@ def build_overview(daily_llm_used: int, daily_llm_limit: int, llm_cfg: dict) -> 
         meta = pl.get("meta") or {}
         recent_games.append({
             "time": _fmt_cn(r.get("ts")),
+            "edition": pl.get("edition") or "tb",
             "n": pl.get("n"),
             "day": pl.get("day"),
             "phase": pl.get("phase"),

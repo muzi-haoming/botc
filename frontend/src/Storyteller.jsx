@@ -6,7 +6,7 @@ import NightStep from './NightStep.jsx'
 import DayPanel from './DayPanel.jsx'
 import SeatSheet from './SeatSheet.jsx'
 import ShowCard from './ShowCard.jsx'
-import { cn, eventText, seatName } from './util.js'
+import { cn, EDITION_CN, eventText, seatName, teamOf } from './util.js'
 import Icon, { Logo } from './Icon.jsx'
 import { Splash, PhaseCurtain } from './ui.jsx'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
@@ -156,7 +156,10 @@ export default function Storyteller({ meta, roomId }) {
   const canAct = (x) => s.alive.includes(x)
   function clickSeat(x) {
     if (s.phase === 'night' && p.kind === 'target') {
+      if (p.count === 0) return setSheet(x)
       if (p.not_self && x === p.seat) return say('不能选自己')
+      if (p.alive_only && !canAct(x)) return say('只能选择存活玩家')
+      if (p.dead_only && canAct(x)) return say('只能选择已死亡玩家')
       setSel((v) => (v.includes(x) ? v.filter((y) => y !== x) : p.count === 1 ? [x] : [...v, x].slice(-p.count)))
       return
     }
@@ -170,7 +173,7 @@ export default function Storyteller({ meta, roomId }) {
       setSel((v) => (v.includes(x) ? v.filter((y) => y !== x) : [...v, x]))
       return
     }
-    if (s.phase === 'day' && mode) {
+    if (s.phase === 'day' && (mode === 'nominate' || mode === 'slayer')) {
       if (sel.length === 0 && !canAct(x)) return say('死亡玩家不能提名 / 开枪')
       if (sel.length === 0 && mode === 'nominate' && s.nominators.includes(x)) return say('他今天已经提名过')
       if (sel.length === 1 && mode === 'nominate' && s.nominees.includes(x)) return say('他今天已经被提名过')
@@ -208,9 +211,10 @@ export default function Storyteller({ meta, roomId }) {
   if (s.phase === 'setup') {
     body = <Setup meta={meta} send={send} busy={busy} />
   } else {
+    const edName = EDITION_CN[s.edition || 'tb'] || '暗流涌动'
     const panel = tab === 'log' ? <Log meta={meta} s={s} />
       : s.phase === 'night' ? <NightStep meta={meta} s={s} gid={gid} sel={sel} setSel={setSel} send={send} busy={busy} plan={plan} setPlan={setPlan} say={say} onShow={setShowCard} />
-        : s.phase === 'day' ? <DayPanel key={s.current ?? 'free'} meta={meta} s={s} sel={sel} setSel={setSel} mode={mode} setMode={setMode} send={send} busy={busy} />
+        : s.phase === 'day' ? <DayPanel key={s.current ?? 'free'} meta={meta} s={s} gid={gid} sel={sel} setSel={setSel} mode={mode} setMode={setMode} send={send} busy={busy} onShow={setShowCard} />
           : <Over meta={meta} s={s} onNewRoom={openNewRoom} onRestart={restartHere} />
     body = (
       <main className="layout">
@@ -222,7 +226,7 @@ export default function Storyteller({ meta, roomId }) {
             <div className="panel-phase-title">
               {s.phase === 'over' ? '对局结束' : `第 ${s.day} ${s.phase === 'night' ? '夜' : '天'}`}
             </div>
-            <div className="panel-phase-sub">房间 {roomId} · 暗流涌动 · {s.n} 人局 · 存活 {s.alive.length} 人</div>
+            <div className="panel-phase-sub">房间 {roomId} · {edName} · {s.n} 人局 · 存活 {s.alive.length} 人</div>
             <OrnamentDivider />
           </div>
           <nav className="tabs">
@@ -241,10 +245,10 @@ export default function Storyteller({ meta, roomId }) {
       {header}
       {body}
       <footer className="foot-note">
-        暗流涌动线下电子魔典 · 对局与推荐记录将匿名保存，用于改进 AI 说书人助手 ·{' '}
+        血染钟楼线下电子魔典（暗流涌动 · 黯月初升 · 梦殒春宵）· 对局与推荐记录将匿名保存，用于改进 AI 说书人助手 ·{' '}
         <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>遇到 Bug 或有建议？点此反馈</button>
       </footer>
-      {sheet && <SeatSheet meta={meta} s={s} seat={sheet} onShowRole={(x) => setShowCard({ type: 'role', seat: x })} close={() => setSheet(null)} />}
+      {sheet && <SeatSheet meta={meta} s={s} seat={sheet} send={send} busy={busy} onShowRole={(x) => setShowCard({ type: 'role', seat: x })} close={() => setSheet(null)} />}
       {showCard && <ShowCard meta={meta} s={s} card={showCard} close={() => setShowCard(null)} />}
       {fbOpen && <FeedbackModal close={() => setFbOpen(false)} page="room" roomId={roomId} gameId={gid} events={s.events} />}
       {toast && <div className="toast" role="status">{toast}</div>}
@@ -275,8 +279,9 @@ function Over({ meta, s, onNewRoom, onRestart }) {
           const orig = initRoles[+x - 1] || r
           return (
             <li key={x}>
-              {seatName(s.names, +x)}：<b className={meta.roles[orig].team}>{cn(meta, orig)}</b>
+              {seatName(s.names, +x)}：<b className={teamOf(meta, orig)}>{cn(meta, orig)}</b>
               {orig === 'drunk' && `（以为是${cn(meta, s.drunk_as)}）`}
+              {orig === 'lunatic' && `（以为是${cn(meta, s.lunatic_as)}）`}
               {orig !== r && `（后成为${cn(meta, r)}）`}
             </li>
           )

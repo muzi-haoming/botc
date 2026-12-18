@@ -88,6 +88,7 @@ export function saveRoomState(id, state) {
   const list = readRoomsRaw()
   const idx = list.findIndex((r) => r.id === rid)
   const summary = {
+    edition: state?.edition || 'tb',
     phase: state?.phase || 'setup',
     day: state?.day || 0,
     n: state?.n || 0,

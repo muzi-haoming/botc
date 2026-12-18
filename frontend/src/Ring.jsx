@@ -4,7 +4,7 @@ import Astrolabe from './Astrolabe.jsx'
 import { CornerFiligree } from './Filigree.jsx'
 import tokenBlue from './assets/art/token_blue.jpg'
 import tokenRed from './assets/art/token_red.jpg'
-import { cn, isEvil, teamOf } from './util.js'
+import { cn, isDemon, isEvil, teamOf } from './util.js'
 
 const LONG_MS = 450
 
@@ -17,11 +17,11 @@ function seatPos(i, n, rx = 41.5, ry = 41.5) {
 export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
   const n = s.n
   const p = s.pending || {}
-  // 计算当前轮到的座位（包含首夜爪牙互认、恶魔互认与常规单人步骤）
+  // 计算当前轮到的座位（含多剧本任意恶魔互认、爪牙互认、双子互认及常规单人步骤）
   let activeSeats = []
   if (s.phase === 'night') {
     if (p.seat) activeSeats = [p.seat]
-    else if (p.role === 'demon_info') activeSeats = Object.entries(s.roles).filter(([, r]) => r === 'imp').map(([x]) => +x)
+    else if (p.role === 'demon_info') activeSeats = Object.entries(s.roles).filter(([, r]) => isDemon(meta, r)).map(([x]) => +x)
     else if (p.role === 'minion_info') activeSeats = Object.entries(s.roles).filter(([, r]) => teamOf(meta, r) === 'minion').map(([x]) => +x)
   }
   const focusSeat = activeSeats[0] || (s.phase === 'day' ? s.current : null) || (sel.length ? sel[sel.length - 1] : null)
@@ -42,7 +42,8 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
           const x = i + 1
           const pos = seatPos(i, n)
           const role = s.roles[x]
-          const tok = isEvil(meta, role) ? tokenRed : tokenBlue
+          const evilAlign = s.alignments ? s.alignments[x] === 'evil' : isEvil(meta, role)
+          const tok = evilAlign ? tokenRed : tokenBlue
           return (
             <Seat key={x} x={x} meta={meta} s={s}
               style={{ ...pos, '--tok-img': `url(${tok})` }}
@@ -62,11 +63,20 @@ function Seat({ x, meta, s, style, selected, actor, option, onClick, onLong, vot
   const role = s.roles[x]
   const dead = !s.alive.includes(x)
   const marks = []
-  if (s.poisoned === x) marks.push(['毒', 'poison', '今晚 / 今天中毒'])
-  if (s.protected === x) marks.push(['护', 'protect', '僧侣保护'])
-  if (role === 'drunk') marks.push(['醉', 'drunk', `酒鬼，以为自己是${cn(meta, s.drunk_as)}`])
+  if ((s.poisoned_seats || []).includes(x) || s.poisoned === x) marks.push(['毒', 'poison', '中毒'])
+  if ((s.protected_seats || []).includes(x) || s.protected === x) marks.push(['护', 'protect', '受保护免死'])
+  if ((s.drunk_seats || []).includes(x) || role === 'drunk') {
+    const title = role === 'drunk' ? `酒鬼，以为自己是${cn(meta, s.drunk_as)}` : role === 'lunatic' ? `疯子，以为自己是${cn(meta, s.lunatic_as)}` : '醉酒'
+    marks.push(['醉', 'drunk', title])
+  }
   if (s.red_herring === x) marks.push(['鲱', 'herring', '红鲱鱼'])
   if (Object.values(s.master || {}).includes(x)) marks.push(['主', 'master', '管家的主人'])
+  if (s.da_protected === x) marks.push(['代', 'da', '魔鬼代言人免处决'])
+  if (s.witch_cursed === x) marks.push(['巫', 'witch', '女巫诅咒（提名即死）'])
+  if (s.grandchild === x) marks.push(['孙', 'grandchild', '祖母的孙子'])
+  if (s.evil_twin_good === x) marks.push(['双', 'twin', '善良双子'])
+  if (s.madness?.[x]) marks.push(['狂', 'mad', `疯狂：${cn(meta, s.madness[x])}`])
+  if (role === 'zombuul' && s.zombuul_half_dead) marks.push(['假', 'halfdead', '僵怖假死中'])
   if (dead && s.ghost.includes(x)) marks.push(['票', 'ghost', '还有死者票'])
 
   const down = (e) => {

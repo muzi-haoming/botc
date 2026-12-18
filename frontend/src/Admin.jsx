@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
 import Icon, { Logo } from './Icon.jsx'
+import { EDITION_CN } from './util.js'
 
 const TOKEN_KEY = 'botc_admin_session_token'
 
@@ -363,6 +364,7 @@ export default function Admin() {
                           {r.model || r.source}
                         </span>
                         <span className="muted small">{r.time}</span>
+                        <span className="tag">{EDITION_CN[r.edition || 'tb'] || r.edition}</span>
                         <span className="tag">{r.n}人 · 第{r.day}夜</span>
                         <span className="tag">{INTENT_CN[r.intent_kind] || r.intent_kind}</span>
                         {r.fixed?.length > 0 && <span className="tag fixed">规则修正 {r.fixed.join('、')} 号</span>}
@@ -411,6 +413,7 @@ export default function Admin() {
                           {o.adopted ? (o.edited ? '采纳并微调' : '直接采纳') : '手动填写'}
                         </span>
                         <span className="muted small">{o.time}</span>
+                        <span className="tag">{EDITION_CN[o.edition || 'tb'] || o.edition}</span>
                         <span className="tag">{o.seat}号 · {o.role || '-'}</span>
                         <span className="tag">第 {o.day} 夜</span>
                       </div>
@@ -455,6 +458,7 @@ export default function Admin() {
                           <span className="admin-pill outsider">未完局重开</span>
                         )}
                         <span className="muted small">{g.time}</span>
+                        <span className="tag">{EDITION_CN[g.edition || 'tb'] || g.edition}</span>
                         <span className="tag">{g.n} 人局</span>
                         <span className="tag">第 {g.day} 天 · {g.events_count} 步</span>
                         {g.room_id && <span className="tag">房间 {g.room_id}</span>}

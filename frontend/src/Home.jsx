@@ -7,7 +7,7 @@ import { CornerFiligree, OrnamentDivider } from './Filigree.jsx'
 import FeedbackModal from './FeedbackModal.jsx'
 import tokenBlue from './assets/art/token_blue.jpg'
 import tokenRed from './assets/art/token_red.jpg'
-import { isEvil, teamOf } from './util.js'
+import { EDITION_CN, isEvil, teamOf } from './util.js'
 
 const STEPS = [
   ['快速开局', '创建房间并一键发牌，用全屏亮屏卡片依次向玩家展示身份，30 秒即可进入第一夜。'],
@@ -42,9 +42,10 @@ const ago = (t) => {
 
 function roomStatus(r) {
   const sm = r.summary || {}
-  if (sm.phase === 'over') return `${sm.n || ''}人 · ${sm.winner === 'good' ? '好人胜' : '邪恶胜'}`
-  if (sm.phase === 'night') return `${sm.n}人 · 第 ${sm.day} 夜`
-  if (sm.phase === 'day') return `${sm.n}人 · 第 ${sm.day} 天`
+  const ed = sm.edition && EDITION_CN[sm.edition] ? `${EDITION_CN[sm.edition]} · ` : ''
+  if (sm.phase === 'over') return `${ed}${sm.n || ''}人 · ${sm.winner === 'good' ? '好人胜' : '邪恶胜'}`
+  if (sm.phase === 'night') return `${ed}${sm.n}人 · 第 ${sm.day} 夜`
+  if (sm.phase === 'day') return `${ed}${sm.n}人 · 第 ${sm.day} 天`
   return '准备开局'
 }
 
@@ -141,7 +142,7 @@ export default function Home({ meta }) {
       </main>
 
       <footer className="home-foot">
-        <p>非官方玩家自制工具，当前支持《暗流涌动》剧本（5–15 人）。《血染钟楼》版权归 The Pandemonium Institute 所有。</p>
+        <p>非官方玩家自制工具，现已完整支持《暗流涌动》《黯月初升》《梦殒春宵》三大官方剧本（5–15 人）。《血染钟楼》版权归 The Pandemonium Institute 所有。</p>
         <p className="muted small">
           对局与推荐记录将匿名保存，用于持续改进 AI 说书人助手 ·{' '}
           <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>刚上线欢迎挑刺，点这里提 Bug 或建议</button>

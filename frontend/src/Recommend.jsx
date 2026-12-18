@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { clientId, loadIntent, req, saveIntent } from './api.js'
 import InfoInput, { complete } from './InfoInput.jsx'
-import { cn, fmtInfo, seatName } from './util.js'
+import { cn, fmtInfo, isDemon, seatName } from './util.js'
 
 const INTENTS = [
   ['balance', '平衡'], ['frame', '诬陷'], ['protect', '保护恶魔'], ['help', '给好人甜头'],
@@ -57,7 +57,7 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
         {intent.kind === 'frame' && (
           <select value={intent.seat || ''} onChange={(e) => updateIntent({ ...intent, seat: +e.target.value || undefined })} aria-label="诬陷谁">
             <option value="">诬陷谁？</option>
-            {Array.from({ length: s.n }, (_, i) => i + 1).filter((x) => s.roles[x] !== 'imp').map((x) => (
+            {Array.from({ length: s.n }, (_, i) => i + 1).filter((x) => !isDemon(meta, s.roles[x])).map((x) => (
               <option key={x} value={x}>{seatName(s.names, x)}（{cn(meta, s.roles[x])}）</option>
             ))}
           </select>
@@ -99,14 +99,14 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
           {(slots.length ? slots : [{ seat: p.seat, role: p.role, sober: p.sober }]).map((sl) => (
             <div key={sl.seat} className="slot-edit">
               <b>{seatName(s.names, sl.seat)} · {cn(meta, sl.role)}</b>{sl.sober ? '' : <span className="tag">可造假</span>}
-              <InfoInput meta={meta} role={sl.role} seat={sl.seat} n={s.n} names={s.names}
-                picks={sl.seat === p.seat ? p.picks : editing.infos[sl.seat]?.players && sl.role === 'fortune_teller' ? editing.infos[sl.seat].players : undefined}
+              <InfoInput meta={meta} edition={s.edition || 'tb'} role={sl.role} infoKind={sl.info_kind} seat={sl.seat} n={s.n} names={s.names}
+                picks={sl.seat === p.seat ? p.picks : editing.infos[sl.seat]?.players && (sl.role === 'fortune_teller' || sl.role === 'seamstress') ? editing.infos[sl.seat].players : undefined}
                 options={sl.seat === p.seat ? p.options : undefined} sober={sl.sober}
                 value={editing.infos[sl.seat]} onChange={(v) => setEditing({ infos: { ...editing.infos, [sl.seat]: v } })} />
             </div>
           ))}
           <div className="row">
-            <button className="primary" disabled={!complete(p.role, meta, withPicks(editing.infos, p)[p.seat])}
+            <button className="primary" disabled={!complete(p.role, meta, withPicks(editing.infos, p)[p.seat], p.info_kind)}
               onClick={() => { applyInfos(withPicks(editing.infos, p), true); setEditing(null) }}>采用修改</button>
             <button className="ghost" onClick={() => setEditing(null)}>取消</button>
           </div>
@@ -119,7 +119,7 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
 function withPicks(infos, p) {
   const out = { ...infos }
   const v = out[p.seat]
-  if (v && p.role === 'fortune_teller') out[p.seat] = { ...v, players: p.picks }
-  if (v && p.role === 'ravenkeeper') out[p.seat] = { ...v, player: p.picks }
+  if (v && (p.role === 'fortune_teller' || p.role === 'seamstress')) out[p.seat] = { ...v, players: p.picks }
+  if (v && (p.role === 'ravenkeeper' || p.role === 'dreamer')) out[p.seat] = { ...v, player: p.picks }
   return out
 }
