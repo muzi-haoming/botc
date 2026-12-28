@@ -1204,7 +1204,7 @@ button, .btn {
   box-shadow: inset 0 0 0 4px rgba(12, 9, 18, 0.8), inset 0 0 0 5px rgba(212, 175, 106, 0.14), 0 18px 46px rgba(0, 0, 0, 0.7);
 }
 @media (max-width: 900px) {
-  .ring-stage { position: relative; top: 0; padding: 18px 12px 24px; }
+  .ring-stage { position: relative; top: 0; padding: 20px 14px 34px; }
 }
 .layout > .ring-stage { position: sticky; top: 66px; }
 @media (max-width: 900px) { .layout > .ring-stage { position: relative; top: 0; } }
@@ -1280,15 +1280,22 @@ button, .btn {
 
 /* 高精做旧黄铜釉面令牌（::before 承载真实金属贴图，互不干扰文字颜色） */
 .seat.medallion {
-  width: 19.2%;
+  width: 18.6%;
+  z-index: 2;
   background: none !important;
   border: 0 !important;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.82);
   overflow: visible;
 }
 button.seat.medallion.small, .seat.medallion.small {
-  width: 17%;
+  width: 16.4%;
 }
+button.seat.medallion.tiny, .seat.medallion.tiny {
+  width: 15.6%;
+}
+.seat.medallion.actor { z-index: 4; }
+.seat.medallion.selected { z-index: 5; }
+.seat.medallion:hover { z-index: 6; }
 .seat.medallion::before {
   content: "";
   position: absolute;
@@ -1321,10 +1328,10 @@ button.seat.medallion.small, .seat.medallion.small {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.7);
   margin-top: -2px;
 }
-/* 玩家姓名像图 1 一样优雅浮于令牌正下方 */
+/* 玩家姓名优雅浮于令牌正下方（底弧座位自动下移，避开外沿编号） */
 .seat.medallion .under-name {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + var(--name-gap, 4px));
   left: 50%;
   transform: translateX(-50%);
   max-width: 130%;
@@ -1336,35 +1343,61 @@ button.seat.medallion.small, .seat.medallion.small {
   border-radius: 4px;
   white-space: nowrap;
 }
+/* 编号沿径向朝外贴在每枚令牌外沿，15 人满座也绝不互相遮挡 */
 .seat.medallion .num {
   position: absolute;
-  top: -7px;
-  left: -4px;
+  left: calc(50% + var(--nx, -0.707) * 54%);
+  top: calc(50% + var(--ny, -0.707) * 54%);
+  transform: translate(-50%, -50%);
   z-index: 3;
-  min-width: 23px;
-  height: 23px;
+  min-width: 22px;
+  height: 22px;
+  font-size: 0.76rem;
   background: radial-gradient(circle at 35% 30%, #4b7ab0, #1e3b5c);
   color: #f8eed9;
   border: 1.5px solid #e3c178;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.88);
+}
+.seat.medallion.tiny .num {
+  min-width: 20px;
+  height: 20px;
+  font-size: 0.7rem;
 }
 .seat.medallion.minion .num,
 .seat.medallion.demon .num {
   background: radial-gradient(circle at 35% 30%, #b53a49, #5c141f);
 }
-.seat.medallion .active-pill {
+/* 行动提示与状态角标统一沿径向置于令牌内侧（朝向钟心，仿实体魔典内圈提示标记） */
+.seat.medallion .seat-inward,
+.seat.medallion > .marks {
   position: absolute;
-  top: -8px;
-  right: -8px;
-  z-index: 3;
+  left: calc(50% - var(--nx, -0.707) * 59%);
+  top: calc(50% - var(--ny, -0.707) * 59%);
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  pointer-events: none;
+}
+.seat.medallion .seat-inward .marks {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.seat.medallion .active-pill {
+  position: static;
   font-size: .64rem;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 99px;
+  white-space: nowrap;
   background: linear-gradient(180deg, #f3da96, #c59843);
   color: #1c1205;
   border: 1px solid #fff0c4;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
 }
 .seat.medallion.actor::before {
   filter: brightness(1.16) drop-shadow(0 0 14px rgba(235, 208, 148, 0.75));

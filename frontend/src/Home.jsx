@@ -27,9 +27,16 @@ const DEMO_ROLES = [
   'drunk', 'recluse', 'poisoner', 'imp',
 ]
 
-function seatPos(i, n, rx = 41.5, ry = 41.5) {
+function seatPos(i, n, rx = 40.5, ry = 40.5) {
   const a = (i / n) * Math.PI * 2 - Math.PI / 2
-  return { left: `${50 + rx * Math.cos(a)}%`, top: `${50 + ry * Math.sin(a)}%` }
+  const nx = Math.cos(a)
+  const ny = Math.sin(a)
+  return {
+    left: `${50 + rx * nx}%`,
+    top: `${50 + ry * ny}%`,
+    '--nx': nx.toFixed(4),
+    '--ny': ny.toFixed(4),
+  }
 }
 
 const ago = (t) => {

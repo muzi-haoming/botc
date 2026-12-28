@@ -6,9 +6,17 @@ import tokenBlue from './assets/art/token_blue.jpg'
 import tokenRed from './assets/art/token_red.jpg'
 import { cn, fmtInfo, isEvil, roleObj, seatName, TEAM_CN, teamOf } from './util.js'
 
-function seatPos(i, n, rx = 41.5, ry = 41.5) {
+function seatPos(i, n, rx = 40.5, ry = 40.5) {
   const a = (i / n) * Math.PI * 2 - Math.PI / 2
-  return { left: `${50 + rx * Math.cos(a)}%`, top: `${50 + ry * Math.sin(a)}%` }
+  const nx = Math.cos(a)
+  const ny = Math.sin(a)
+  return {
+    left: `${50 + rx * nx}%`,
+    top: `${50 + ry * ny}%`,
+    '--nx': nx.toFixed(4),
+    '--ny': ny.toFixed(4),
+    '--name-gap': ny > 0.82 ? '15px' : '4px',
+  }
 }
 
 // 线下全屏亮屏展示卡：纯黑遮罩彻底盖住背后魔典，方便直接把平板举给玩家看
@@ -113,7 +121,7 @@ function SpyGrimoireRing({ meta, s }) {
           if (s.red_herring === x) marks.push(['扰', 'herring'])
           if (Object.values(s.master || {}).includes(x)) marks.push(['主', 'master'])
           if (dead && s.ghost.includes(x)) marks.push(['票', 'ghost'])
-          const cls = ['seat', 'medallion', teamOf(meta, role), dead && 'dead', small && 'small'].filter(Boolean).join(' ')
+          const cls = ['seat', 'medallion', teamOf(meta, role), dead && 'dead', small && 'small', n >= 13 && 'tiny'].filter(Boolean).join(' ')
           return (
             <div key={x} className={cls} style={{ ...pos, '--tok-img': `url(${tok})` }}>
               <span className="num">{x}</span>

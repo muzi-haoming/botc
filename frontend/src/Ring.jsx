@@ -8,9 +8,17 @@ import { cn, isDemon, isEvil, teamOf } from './util.js'
 
 const LONG_MS = 450
 
-function seatPos(i, n, rx = 41.5, ry = 41.5) {
+function seatPos(i, n, rx = 40.5, ry = 40.5) {
   const a = (i / n) * Math.PI * 2 - Math.PI / 2
-  return { left: `${50 + rx * Math.cos(a)}%`, top: `${50 + ry * Math.sin(a)}%` }
+  const nx = Math.cos(a)
+  const ny = Math.sin(a)
+  return {
+    left: `${50 + rx * nx}%`,
+    top: `${50 + ry * ny}%`,
+    '--nx': nx.toFixed(4),
+    '--ny': ny.toFixed(4),
+    '--name-gap': ny > 0.82 ? '15px' : '4px',
+  }
 }
 
 const MARK_LEGEND = {
@@ -101,7 +109,7 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
               style={{ ...pos, '--tok-img': `url(${tok})` }}
               selected={sel.includes(x)} actor={activeSeats.includes(x)}
               option={p.kind === 'choose' && p.options?.includes(x)} voting={voting}
-              onClick={onClick} onLong={onLong} small={n > 10} />
+              onClick={onClick} onLong={onLong} small={n > 10} tiny={n >= 13} />
           )
         })}
       </div>
@@ -119,7 +127,7 @@ export default function Ring({ meta, s, sel, onClick, onLong, voting }) {
   )
 }
 
-function Seat({ x, meta, s, marks, style, selected, actor, option, onClick, onLong, voting, small }) {
+function Seat({ x, meta, s, marks, style, selected, actor, option, onClick, onLong, voting, small, tiny }) {
   const timer = useRef(null)
   const fired = useRef(false)
   const role = s.roles[x]
@@ -144,20 +152,24 @@ function Seat({ x, meta, s, marks, style, selected, actor, option, onClick, onLo
     if (!fired.current) onClick(x)
   }
   const cls = ['seat', 'medallion', teamOf(meta, role), dead && 'dead', selected && 'selected', actor && 'actor', option && 'option',
-    voting && (dead && !s.ghost.includes(x) ? 'novote' : 'canvote'), small && 'small'].filter(Boolean).join(' ')
+    voting && (dead && !s.ghost.includes(x) ? 'novote' : 'canvote'), small && 'small', tiny && 'tiny'].filter(Boolean).join(' ')
   return (
     <button className={cls} style={style} onPointerDown={down} onPointerUp={up}
       onPointerLeave={() => clearTimeout(timer.current)}
       onContextMenu={(e) => { e.preventDefault(); clearTimeout(timer.current); fired.current = true; onLong(x) }}
       aria-label={`${x}号 ${s.names[x - 1]} ${cn(meta, role)}${subRole ? ' ' + subRole : ''}${dead ? ' 已死亡' : ''}`} aria-pressed={selected}>
       <span className="num">{x}</span>
-      {actor && <span className="active-pill">行动</span>}
       <Companion role={role} size={46} />
       <span className="role">{cn(meta, role)}</span>
       {subRole && <span className="sub-role">{subRole}</span>}
       {s.names[x - 1] !== `${x}号` && <span className="name under-name">{s.names[x - 1]}</span>}
-      {marks.length > 0 && (
-        <span className="marks">{marks.map(([t, c, title]) => <i key={c} className={c} title={title}>{t}</i>)}</span>
+      {(actor || marks.length > 0) && (
+        <span className="seat-inward">
+          {actor && <span className="active-pill">行动</span>}
+          {marks.length > 0 && (
+            <span className="marks">{marks.map(([t, c, title]) => <i key={c} className={c} title={title}>{t}</i>)}</span>
+          )}
+        </span>
       )}
     </button>
   )
