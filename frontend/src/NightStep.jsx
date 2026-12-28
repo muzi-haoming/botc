@@ -13,7 +13,6 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
   const [rolePick, setRolePick] = useState('')
   const [recTrack, setRecTrack] = useState(null) // { rec_id, adopted, edited }
 
-  // 进入信息位时：如果上一步采用的方案里有这个座位，自动预填
   useEffect(() => {
     const v = p.kind === 'info' ? plan[p.seat] : null
     setInfo(v || null)
@@ -66,14 +65,32 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
     }
   }
 
-  const allDemons = Object.entries(s.roles).filter(([, r]) => isDemon(meta, r)).map(([x]) => seatName(s.names, +x))
-  const allMinions = Object.entries(s.roles).filter(([, r]) => teamOf(meta, r) === 'minion').map(([x]) => seatName(s.names, +x))
+  const allDemonSeats = Object.entries(s.roles).filter(([, r]) => isDemon(meta, r)).map(([x]) => +x)
+  const allMinionSeats = Object.entries(s.roles).filter(([, r]) => teamOf(meta, r) === 'minion').map(([x]) => +x)
+  const allDemons = allDemonSeats.map((x) => seatName(s.names, x))
+  const allMinions = allMinionSeats.map((x) => seatName(s.names, x))
+  const twinSeat = Object.entries(s.roles).find(([, r]) => r === 'evil_twin')?.[0]
+
+  // 唤醒大标题直接显式写出要叫几号（解决黑夜里翻小字找座位号的痛点！）
+  let mainHeading = p.kind === 'choose' ? '说书人决定' : p.seat ? `唤醒 ${who}` : title
+  let badgeLabel = p.kind === 'choose' ? `${who} · ${title}` : p.seat ? title : ''
+  if (role === 'minion_info') {
+    mainHeading = `唤醒 ${allMinions.join('、')}`
+    badgeLabel = '爪牙互认'
+  } else if (role === 'demon_info') {
+    mainHeading = `唤醒 ${allDemons.join('、')}`
+    badgeLabel = '恶魔互认'
+  } else if (role === 'evil_twin_info') {
+    const pair = [twinSeat ? seatName(s.names, +twinSeat) : '', s.evil_twin_good ? seatName(s.names, s.evil_twin_good) : ''].filter(Boolean)
+    mainHeading = `唤醒 ${pair.join('、')}`
+    badgeLabel = '镜像双子互认'
+  }
 
   function showAckCard() {
     if (role === 'minion_info') {
       return onShow({
         type: 'ack',
-        eyebrow: '爪牙互认',
+        eyebrow: `爪牙互认 · 唤醒 ${allMinions.join('、')}`,
         title: `恶魔是 ${allDemons.join('、')}`,
         lines: allMinions.length > 1 ? [`你的爪牙队友：${allMinions.join('、')}`] : [],
       })
@@ -81,9 +98,10 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
     if (role === 'demon_info') {
       return onShow({
         type: 'ack',
-        eyebrow: '恶魔互认',
+        eyebrow: `恶魔互认 · 唤醒 ${allDemons.join('、')}`,
         title: `你的爪牙：${allMinions.join('、') || '无'}`,
-        lines: s.bluffs?.length ? [`不在场好人（伪装）：${s.bluffs.map((b) => cn(meta, b)).join('、')}`] : [],
+        lines: [],
+        bluffRoles: s.bluffs || [],
       })
     }
     if (role === 'lunatic_info') {
@@ -91,22 +109,19 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
         type: 'ack',
         eyebrow: '恶魔互认',
         title: `你的身份：${cn(meta, s.lunatic_as)}`,
-        lines: [
-          `请说书人口头指出假爪牙，并给出以下伪装角色：`,
-          s.bluffs?.length ? `伪装：${s.bluffs.map((b) => cn(meta, b)).join('、')}` : '（可自由口头给三个不在场好人）',
-        ],
+        lines: ['请说书人口头指出假爪牙，以下为不在场伪装牌：'],
+        bluffRoles: s.bluffs || [],
       })
     }
     if (role === 'evil_twin_info') {
-      const twinSeat = Object.entries(s.roles).find(([, r]) => r === 'evil_twin')?.[0]
       const goodSeat = s.evil_twin_good
       return onShow({
         type: 'ack',
         eyebrow: '镜像双子互认',
         title: `${twinSeat ? seatName(s.names, +twinSeat) : '?'} ↔ ${goodSeat ? seatName(s.names, goodSeat) : '?'}`,
         lines: [
-          `镜像双子：${twinSeat ? seatName(s.names, +twinSeat) : '?'}`,
-          `善良双子：${goodSeat ? `${seatName(s.names, goodSeat)}（${cn(meta, s.roles[goodSeat])}）` : '?'}`,
+          `镜像双子（邪恶）：${twinSeat ? seatName(s.names, +twinSeat) : '?'}`,
+          `善良双子（对立）：${goodSeat ? `${seatName(s.names, goodSeat)}（${cn(meta, s.roles[goodSeat])}）` : '?'}`,
         ],
       })
     }
@@ -126,20 +141,25 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
           <Companion role={rObj ? role : 'storyteller'} size={52} />
           <div>
             <div className="eyebrow">第 {s.day} 夜 · {p.kind === 'info' ? '信息' : p.kind === 'target' ? '行动' : p.kind === 'choose' ? '说书人决定' : '提示'}</div>
-            <h2>{p.kind === 'choose' ? '说书人决定' : p.seat ? `唤醒 ${who}` : title}<span className="role-tag">{p.kind === 'choose' ? `${who} · ${title}` : p.seat ? title : ''}</span></h2>
+            <h2>{mainHeading}{badgeLabel && <span className="role-tag">{badgeLabel}</span>}</h2>
           </div>
         </div>
         {notes.map((t) => <p key={t} className="warn">{t}</p>)}
         <p className="muted">{p.note || STEP_HINT[role] || rObj?.ability}</p>
 
         {p.kind === 'ack' && <>
-          {role === 'demon_info' && s.bluffs?.length > 0 && <p>伪装：{s.bluffs.map((b) => cn(meta, b)).join('、')}</p>}
-          {role === 'minion_info' && <p>恶魔是 {allDemons.join('、')}</p>}
+          {role === 'demon_info' && s.bluffs?.length > 0 && (
+            <div className="mini-bluffs">
+              <span className="muted small">恶魔伪装牌：</span>
+              {s.bluffs.map((b) => <span key={b} className="tag ready">{cn(meta, b)}</span>)}
+            </div>
+          )}
+          {role === 'minion_info' && <p>恶魔是 <b>{allDemons.join('、')}</b></p>}
           {role === 'evil_twin_info' && s.evil_twin_good && (
-            <p>善良双子：{seatName(s.names, s.evil_twin_good)}（{cn(meta, s.roles[s.evil_twin_good])}）</p>
+            <p>善良双子：<b>{seatName(s.names, s.evil_twin_good)}</b>（{cn(meta, s.roles[s.evil_twin_good])}）</p>
           )}
           <div className="row wrap">
-            <button className="ghost" onClick={showAckCard}><Icon name="eye" size={16} />亮屏给玩家看</button>
+            <button className="btn-skip" onClick={showAckCard}><Icon name="eye" size={16} />亮屏给玩家看</button>
             <button className="primary" disabled={busy} onClick={() => submit({ t: 'step' })}>完成，下一步</button>
           </div>
         </>}
@@ -170,10 +190,10 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
             <button className="primary" disabled={busy || !targetReady}
               onClick={() => submit({ t: 'step', targets: sel, ...(p.pick_role ? { role_pick: rolePick } : {}) })}>确认</button>
             {p.optional && (
-              <button className="ghost" disabled={busy} onClick={() => submit({ t: 'step', skip: true })}>{skipLabel}</button>
+              <button className="btn-skip" disabled={busy} onClick={() => submit({ t: 'step', skip: true })}>{skipLabel}</button>
             )}
             {role === 'imp' && (
-              <button className="ghost" disabled={busy} onClick={() => { setSel([p.seat]); say('已选恶魔自己：确认后传位') }}>选自己（传位）</button>
+              <button className="btn-skip" disabled={busy} onClick={() => { setSel([p.seat]); say('已选恶魔自己：确认后传位') }}>选自己（传位）</button>
             )}
           </div>
         </>}
@@ -182,7 +202,7 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
           <div className="row wrap">
             {p.options.map((x) => (
               <button key={x} type="button" className={'chip' + (sel[0] === x ? ' on' : '')} onClick={() => setSel([x])}>
-                {x === 0 ? '无人 / 不触发' : `${seatName(s.names, x)} · ${cn(meta, s.roles[x])}`}
+                {x === 0 ? '无人 / 跳过' : `${seatName(s.names, x)} · ${cn(meta, s.roles[x])}`}
               </button>
             ))}
           </div>
@@ -198,7 +218,7 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
             options={p.options} sober={p.sober} value={info}
             onChange={(v) => { setInfo(v); setRecTrack((t) => (t ? { ...t, edited: true } : null)) }} />
           <div className="row wrap">
-            <button className="ghost" disabled={!infoReady} onClick={() => onShow({ type: 'info', seat: p.seat, role, info: fullInfo })}>
+            <button className="btn-skip" disabled={!infoReady} onClick={() => onShow({ type: 'info', seat: p.seat, role, info: fullInfo })}>
               <Icon name="eye" size={16} />亮屏给玩家看
             </button>
             <button className="primary" disabled={busy || !infoReady} onClick={() => submit({ t: 'step', info })}>确认已给出，下一步</button>

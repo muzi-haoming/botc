@@ -6,6 +6,7 @@ import NightStep from './NightStep.jsx'
 import DayPanel from './DayPanel.jsx'
 import SeatSheet from './SeatSheet.jsx'
 import ShowCard from './ShowCard.jsx'
+import DealDraw from './DealDraw.jsx'
 import { cn, EDITION_CN, eventText, seatName, teamOf } from './util.js'
 import Icon, { Logo } from './Icon.jsx'
 import { Splash, PhaseCurtain } from './ui.jsx'
@@ -22,6 +23,7 @@ export default function Storyteller({ meta, roomId }) {
   const [mode, setMode] = useState(null) // 白天：nominate / slayer
   const [sheet, setSheet] = useState(null)
   const [showCard, setShowCard] = useState(null)
+  const [drawOpen, setDrawOpen] = useState(false)
   const [tab, setTab] = useState('step')
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('botc_theme') === 'day' ? 'day' : 'night' } catch { return 'night' } })
   const [plan, setPlan] = useState({})
@@ -147,6 +149,24 @@ export default function Storyteller({ meta, roomId }) {
     showSeat(startSeat)
   }
 
+  // 线下盲抽完成后，按玩家实抽顺序重新应用 setup 事件（仅首夜未推进步骤前生效）
+  async function applyBlindDraw(nextRoles, nextRh, nextTwin) {
+    if (!s?.events?.length) return
+    const baseSetup = { ...s.events[0], roles: nextRoles }
+    if (baseSetup.red_herring != null && nextRh) baseSetup.red_herring = nextRh
+    if (baseSetup.evil_twin_good != null && nextTwin) baseSetup.evil_twin_good = nextTwin
+    setBusy(true)
+    try {
+      const d = await req('/api/apply', { events: [], event: baseSetup })
+      applyState(d)
+      say('已按玩家盲抽结果锁定魔典座位！')
+    } catch (e) {
+      say(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (initErr && !s) {
     return <Splash title="连不上服务器"><p>{initErr}</p></Splash>
   }
@@ -193,6 +213,7 @@ export default function Storyteller({ meta, roomId }) {
         {s.phase !== 'setup' && <span className="sub">存活 {s.alive.length}/{s.n}</span>}
       </div>
       <div className="tools">
+        {s.phase !== 'setup' && s.events.length <= 1 && <button className="btn-skip" onClick={() => setDrawOpen(true)} title="平板传圈，让每位玩家亲自盲抽翻牌并自动锁定座位"><Icon name="dice" size={16} />线下盲抽</button>}
         {s.phase !== 'setup' && <button className="ghost" onClick={() => startDealCards(1)} title="逐个全屏亮屏给玩家看身份"><Icon name="eye" size={16} />逐个发身份</button>}
         {s.phase !== 'setup' && <button className="ghost" onClick={undo} disabled={busy || s.events.length <= 1} title="撤销上一步"><Icon name="undo" size={16} />撤销</button>}
         {s.phase !== 'setup' && <button className="ghost" onClick={() => setVeiled(true)} title="一键遮住魔典，防止旁人偷看"><Icon name="shield" size={16} />遮住魔典</button>}
@@ -250,6 +271,7 @@ export default function Storyteller({ meta, roomId }) {
       </footer>
       {sheet && <SeatSheet meta={meta} s={s} seat={sheet} send={send} busy={busy} onShowRole={(x) => setShowCard({ type: 'role', seat: x })} close={() => setSheet(null)} />}
       {showCard && <ShowCard meta={meta} s={s} card={showCard} close={() => setShowCard(null)} />}
+      {drawOpen && s.phase !== 'setup' && <DealDraw meta={meta} s={s} onApplyRoles={applyBlindDraw} close={() => setDrawOpen(false)} />}
       {fbOpen && <FeedbackModal close={() => setFbOpen(false)} page="room" roomId={roomId} gameId={gid} events={s.events} />}
       {toast && <div className="toast" role="status">{toast}</div>}
       {veiled && <button className="veil" onClick={() => setVeiled(false)}><Icon name="shield" size={40} />魔典已遮住，点一下继续</button>}

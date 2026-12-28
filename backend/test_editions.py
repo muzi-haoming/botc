@@ -124,10 +124,14 @@ def test_bmr_grandmother_godfather_pukka_lunatic_mastermind():
     assert 3 not in g.state.alive
     assert 1 not in g.state.alive
 
-    # 教父醒来杀 4号(茶艺师)，只杀人不该追加 info 步骤！
+    # 教父醒来杀 4号(造谣者)，只杀人不该追加 info 步骤！
     assert g.state.pending()["role"] == "godfather"
     g.apply({"t": "step", "targets": [4]})
     assert 4 not in g.state.alive
+
+    # P0 修复验证：昨天被处决的 6号月之子自动弹出 moonchild_pick 步骤，绝不静默漏触发
+    assert g.state.pending()["role"] == "moonchild_pick" and g.state.pending()["seat"] == 6
+    g.apply({"t": "step", "choice": 0})
     assert g.state.phase == "day" and g.state.day == 2
 
 
@@ -398,6 +402,113 @@ def test_api_meta_and_savant_recommend():
     assert isinstance(body["lie"], str) and len(body["lie"]) >= 4
     assert isinstance(body["display_text"], str) and "\n" in body["display_text"]
     assert body["vortox"] is True
+    assert len(body["pool"]["truths"]) >= 2 and len(body["pool"]["lies"]) >= 2
+
+
+def test_p0_klutz_execution_triggers_pick():
+    """P0：呆瓜白天被投票处决后，必须触发 klutz_pick，选到邪恶立即判邪恶胜。"""
+    g = Game()
+    g.apply({
+        "t": "setup",
+        "edition": "snv",
+        "roles": ["clockmaker", "savant", "artist", "oracle", "klutz", "witch", "fang_gu"],
+    })
+    g.apply({"t": "step"})  # minion_info
+    g.apply({"t": "step"})  # demon_info
+    g.apply({"t": "step", "targets": [1]})  # witch
+    g.apply({"t": "step", "info": {"number": 1}})  # clockmaker
+    assert g.state.phase == "day"
+    # 处决 5号呆瓜
+    g.apply({"t": "nominate", "by": 2, "target": 5})
+    g.apply({"t": "vote", "target": 5, "voters": [2, 3, 4, 6]})
+    g.apply({"t": "end_day"})
+    assert g.state.pending()["role"] == "klutz_pick" and g.state.pending()["seat"] == 5
+    # 选中邪恶 7号方古 → 立刻判邪恶胜利！
+    g.apply({"t": "step", "choice": 7})
+    assert g.state.phase == "over" and g.state.winner == "evil"
+    assert "呆瓜" in g.state.win_reason
+
+
+def test_p0_sweetheart_and_pit_hag_fang_gu():
+    """P0：1) 心上人夜死当晚立刻弹醉酒；2) 麻脸巫婆熬出新方古，先新方古开刀跳车传刀，再弹生死无常！"""
+    # 8人局标准配比：5镇 1外 1爪 1魔
+    # 1:clockmaker, 2:oracle, 3:savant, 4:artist, 5:flowergirl, 6:sweetheart, 7:pit_hag, 8:vortox
+    g = Game()
+    g.apply({
+        "t": "setup",
+        "edition": "snv",
+        "roles": ["clockmaker", "oracle", "savant", "artist", "flowergirl", "sweetheart", "pit_hag", "vortox"],
+    })
+    g.apply({"t": "step"})  # minion_info
+    g.apply({"t": "step"})  # demon_info
+    g.apply({"t": "step", "info": {"number": 2}})  # clockmaker(涡流假信息)
+    assert g.state.phase == "day" and g.state.day == 1
+    # 白天处决 4号(防涡流胜)
+    g.apply({"t": "nominate", "by": 1, "target": 4})
+    g.apply({"t": "vote", "target": 4, "voters": [1, 2, 3, 5]})
+    g.apply({"t": "end_day"})
+    assert g.state.phase == "night" and g.state.day == 2
+
+    # 第2夜：麻脸巫婆(7号)把 8号涡流 熬成 新方古(fang_gu)！
+    assert g.state.pending()["role"] == "pit_hag"
+    g.apply({"t": "step", "targets": [8], "role_pick": "fang_gu"})
+
+    # 关键校验 1：先让新熬出来的方古(8号)开刀，而不是先弹生死无常！
+    assert g.state.pending()["role"] == "fang_gu" and g.state.pending()["seat"] == 8
+    # 新方古刀 6号心上人(外来者) → 触发方古跳车传刀，6号变邪恶方古，8号死亡！
+    g.apply({"t": "step", "targets": [6]})
+    assert g.state.roles[6] == "fang_gu" and g.state.seat_is_evil(6)
+    assert 8 not in g.state.alive
+    assert g.state.pending()["role"] == "fang_gu" and g.state.pending()["kind"] == "ack"
+    g.apply({"t": "step"})
+
+    # 关键校验 2：恶魔开完刀后，才弹出麻脸巫婆「生死无常」裁决！
+    assert g.state.pending()["role"] == "pit_hag_deaths"
+    g.apply({"t": "step", "choice": 0})  # 选 0 不额外致死
+
+    # 另外单独验证心上人夜里被普通恶魔刀死 → 当晚立刻弹 sweetheart！
+    g2 = Game()
+    g2.apply({
+        "t": "setup",
+        "edition": "snv",
+        "roles": ["clockmaker", "oracle", "savant", "artist", "flowergirl", "sweetheart", "witch", "no_dashii"],
+    })
+    g2.apply({"t": "step"})  # minion_info
+    g2.apply({"t": "step"})  # demon_info
+    g2.apply({"t": "step", "targets": [3]})  # witch
+    g2.apply({"t": "step", "info": {"number": 1}})  # clockmaker(被诺达鲺毒了随便给)
+    g2.apply({"t": "end_day"})
+    assert g2.state.pending()["role"] == "witch"
+    g2.apply({"t": "step", "targets": [3]})
+    assert g2.state.pending()["role"] == "no_dashii"
+    g2.apply({"t": "step", "targets": [6]})  # 刀死 6号心上人！
+    assert g2.state.pending()["role"] == "sweetheart" and g2.state.pending()["kind"] == "choose"
+    g2.apply({"t": "step", "choice": 2})  # 让 2号神谕者永久醉酒
+    assert g2.state.drunk(2)
+
+
+def test_p2_savant_10_category_pool():
+    """P2：博学者 10 大类断言池第 1 天防一眼假、第 2 天解锁夜间/历史类，且真假严格精准。"""
+    import savant_engine
+    g = Game()
+    g.apply({
+        "t": "setup",
+        "edition": "snv",
+        "roles": ["clockmaker", "oracle", "savant", "artist", "flowergirl", "sweetheart", "witch", "no_dashii"],
+        "bluffs": ["dreamer", "sage", "barber"],
+    })
+    g.apply({"t": "step"})
+    g.apply({"t": "step"})
+    g.apply({"t": "step", "targets": [4]})
+    g.apply({"t": "step", "info": {"number": 1}})
+    assert g.state.phase == "day" and g.state.day == 1
+    pool1 = savant_engine.build_savant_pool(g.state, 3, seed=42)
+    assert len(pool1["truths"]) >= 4 and len(pool1["lies"]) >= 4
+    # 第1天绝不能出现“昨天/麻脸巫婆/首位被处决”等一眼假
+    all_texts1 = [x["text"] for x in [*pool1["truths"], *pool1["lies"]]]
+    assert not any("昨天" in t or "首位被处决" in t or "麻脸巫婆" in t for t in all_texts1)
+    assert all(x["is_true"] for x in pool1["truths"])
+    assert all(not x["is_true"] for x in pool1["lies"])
 
 
 if __name__ == "__main__":
@@ -408,4 +519,7 @@ if __name__ == "__main__":
     test_snv_vortox_inversion_and_no_execution_evil_win()
     test_snv_fang_gu_jump_philosopher_evil_twin_and_st_adjust()
     test_api_meta_and_savant_recommend()
-    print("多剧本全部测试通过 (TB + BMR + S&V)")
+    test_p0_klutz_execution_triggers_pick()
+    test_p0_sweetheart_and_pit_hag_fang_gu()
+    test_p2_savant_10_category_pool()
+    print("多剧本全部测试通过 (TB + BMR + S&V + P0/P2)")

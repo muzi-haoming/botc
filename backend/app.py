@@ -297,9 +297,11 @@ async def api_savant_recommend(request: Request):
     if not (is_int(seat) and 1 <= seat <= st.n):
         raise HTTPException(400, "博学者座位不合法")
     intent = _validate_intent(b.get("intent") or {"kind": "balance"}, st.n)
+    raw_excl = b.get("exclude")
+    exclude = [str(x)[:120] for x in raw_excl[:10]] if isinstance(raw_excl, list) else None
     allow_llm = _consume_daily_llm()
     admin_stats.record_metric("recs", ip, force_flush=True)
-    out = await rec.recommend_savant(st, seat, intent, allow_llm=allow_llm)
+    out = await rec.recommend_savant(st, seat, intent, exclude=exclude, allow_llm=allow_llm)
     raw = out.pop("_raw", "")
     lake.append("rec", {
         "edition": st.ed,

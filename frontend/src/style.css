@@ -1980,3 +1980,381 @@ button.seat.medallion.small, .seat.medallion.small {
   background: rgba(230, 184, 96, 0.08);
   border-radius: 0 8px 8px 0;
 }
+
+
+/* ==================== P0/P1/P2 实战优化专项样式 ==================== */
+/* 高亮清晰的次级/跳过按钮（彻底告别像禁用态的灰暗外观） */
+.btn-skip {
+  border: 1.5px solid color-mix(in srgb, var(--sel) 62%, var(--line));
+  background: color-mix(in srgb, var(--sel) 14%, var(--card));
+  color: var(--ink);
+  font-weight: 600;
+}
+.btn-skip:hover:not(:disabled) {
+  border-color: var(--sel);
+  background: color-mix(in srgb, var(--sel) 24%, var(--card));
+}
+
+/* 开局置顶关键配置卡与未选高亮 */
+.setup-key-box {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--sel) 42%, var(--line));
+  background: color-mix(in srgb, var(--sel) 6%, var(--card));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.setup-key-box .field { margin: 0; }
+.field-need {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #e6a84c;
+  background: rgba(230, 168, 76, 0.12);
+}
+.bluff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* 开局全板在场 / 不在场角色总览 */
+.roster-board {
+  margin: 10px 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 42%, var(--card));
+}
+.roster-board > summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sel);
+}
+.roster-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.roster-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.roster-team {
+  flex: 0 0 48px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding-top: 3px;
+}
+.roster-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  flex: 1;
+}
+.rpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 0.78rem;
+  border: 1px solid var(--line);
+  transition: opacity .15s;
+}
+.rpill.out {
+  opacity: 0.42;
+  background: transparent;
+}
+.rpill.in {
+  opacity: 1;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-color: color-mix(in srgb, currentColor 55%, var(--line));
+}
+.rpill.bluff {
+  opacity: 0.95;
+  border-style: dashed;
+  border-color: var(--sel);
+}
+.rpill b {
+  font-size: 0.72rem;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff2cc;
+}
+.rpill em {
+  font-style: normal;
+  font-size: 0.68rem;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--sel);
+  color: #16101f;
+  font-weight: 700;
+}
+
+/* 圆盘酒鬼/疯子/哲学家假身份副标 + 对立双子成对角标 + 底部动态图例 */
+.seat .sub-role {
+  display: block;
+  margin-top: 1px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  line-height: 1.35;
+  background: rgba(180, 101, 29, 0.88);
+  color: #fff4df;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.marks i.evil-twin {
+  background: #a82238;
+  color: #ffe6eb;
+  border: 1px solid rgba(255, 214, 130, 0.72);
+  padding: 0 4px;
+  width: auto;
+}
+.marks i.good-twin {
+  background: #225fa8;
+  color: #e6f2ff;
+  border: 1px solid rgba(255, 214, 130, 0.72);
+  padding: 0 4px;
+  width: auto;
+}
+.ring-legend {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 55%, var(--card));
+  border: 1px solid var(--line);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend-item .mk {
+  font-style: normal;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: #332744;
+  color: #fff;
+}
+.legend-item .mk.poison { background: #6b2fa0; }
+.legend-item .mk.protect { background: #2d7a5e; }
+.legend-item .mk.drunk { background: #9c621c; }
+.legend-item .mk.herring { background: #b23846; }
+.legend-item .mk.master { background: #4a638c; }
+.legend-item .mk.da { background: #6b3d8c; }
+.legend-item .mk.witch { background: #9b1d45; }
+.legend-item .mk.grandchild { background: #2c6d75; }
+.legend-item .mk.evil-twin { background: #a82238; }
+.legend-item .mk.good-twin { background: #225fa8; }
+.legend-item .mk.mad { background: #b4651d; }
+.legend-item .mk.halfdead { background: #4c3b5c; color: #f6dc9b; }
+.legend-item .mk.ghost { background: #5a5268; }
+
+/* 恶魔伪装亮屏 3 张哥特角色牌 */
+.mini-bluffs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.show-bluffs-wrap {
+  margin: 18px auto 8px;
+  width: 100%;
+}
+.show-bluff-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+@media (max-width: 560px) {
+  .show-bluff-cards { grid-template-columns: 1fr; max-width: 240px; }
+}
+.bluff-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  border-radius: 16px;
+  border: 1.5px solid rgba(232, 196, 116, 0.55);
+  background: radial-gradient(circle at 50% 25%, rgba(45, 76, 128, 0.34), rgba(14, 10, 24, 0.92));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+.bluff-card.outsider {
+  background: radial-gradient(circle at 50% 25%, rgba(46, 122, 112, 0.34), rgba(14, 10, 24, 0.92));
+}
+.bluff-name {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #fff6df;
+  letter-spacing: 2px;
+}
+.bluff-team {
+  font-size: 0.82rem;
+  opacity: 0.88;
+}
+
+/* 白天折叠伪装区、待办强提醒、博学者 10 类点菜自选池 */
+.bluff-actions-fold {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: color-mix(in srgb, var(--bg) 35%, var(--card));
+}
+.bluff-actions-fold > summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.pending-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #e05264;
+  background: rgba(201, 56, 74, 0.18);
+  color: #ffe8eb;
+  font-weight: 600;
+}
+.savant-pool {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--sel) 38%, var(--line));
+  background: color-mix(in srgb, var(--bg) 45%, var(--card));
+}
+.savant-pool > summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--sel);
+}
+.savant-pool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.pool-head {
+  font-size: 0.82rem;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.pool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pool-chip {
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 85%, transparent);
+  color: var(--ink);
+  font-size: 0.83rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.pool-chip.on {
+  border-color: var(--sel);
+  background: color-mix(in srgb, var(--sel) 20%, var(--card));
+}
+.pool-chip .pcat {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  background: color-mix(in srgb, var(--sel) 22%, transparent);
+  color: var(--sel);
+  font-weight: 700;
+}
+
+/* P2 线下盲抽发牌桌 */
+.deal-draw-box {
+  max-width: 780px;
+}
+.draw-title {
+  margin: 10px 0 6px;
+  font-size: clamp(1.2rem, 3.2vw, 1.6rem);
+  color: #fff6e2;
+}
+.draw-title b {
+  color: var(--sel);
+}
+.draw-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 18px 0 10px;
+}
+.draw-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 126px;
+  padding: 14px 8px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(232, 196, 116, 0.58);
+  background:
+    radial-gradient(circle at 50% 30%, rgba(168, 42, 58, 0.28), rgba(16, 11, 28, 0.94));
+  color: #fff2cf;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  transition: transform .15s, border-color .15s;
+}
+.draw-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: #fff0b8;
+}
+.draw-card.taken {
+  opacity: 0.38;
+  cursor: not-allowed;
+  border-style: dashed;
+  background: rgba(20, 15, 30, 0.6);
+}
+.draw-roman {
+  font-family: var(--serif);
+  font-size: 1.7rem;
+  font-weight: 700;
+  color: #f3d284;
+}
+.draw-mark {
+  font-size: 0.78rem;
+  color: #d6c8e8;
+}

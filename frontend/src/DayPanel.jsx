@@ -9,23 +9,35 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
   const [recDemon, setRecDemon] = useState(false)
   const [pacifistSave, setPacifistSave] = useState(false)
 
-  // BMR / S&V 白天技能表单状态
-  const [gossipBy, setGossipBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'gossip')?.[0] || '')
+  const findHolder = (targetRole) => {
+    const direct = Object.entries(s.roles).find(([x, r]) => r === targetRole && s.alive.includes(+x))?.[0]
+    if (direct) return direct
+    if (s.philosopher_as === targetRole) {
+      return Object.entries(s.roles).find(([x, r]) => r === 'philosopher' && s.alive.includes(+x))?.[0] || ''
+    }
+    return ''
+  }
+  const hasActiveRole = (targetRole) => Boolean(findHolder(targetRole))
+
+  const [gossipBy, setGossipBy] = useState(() => findHolder('gossip'))
   const [gossipStmt, setGossipStmt] = useState('')
   const [gossipTrue, setGossipTrue] = useState(false)
 
-  const [savantBy, setSavantBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'savant')?.[0] || '')
+  const [savantBy, setSavantBy] = useState(() => findHolder('savant'))
   const [savantText, setSavantText] = useState('')
   const [savantIntent, setSavantIntent] = useState('balance')
   const [savantAi, setSavantAi] = useState(null)
+  const [savantHistory, setSavantHistory] = useState([])
+  const [savantPickA, setSavantPickA] = useState('')
+  const [savantPickB, setSavantPickB] = useState('')
   const [savantBusy, setSavantBusy] = useState(false)
   const [savantErr, setSavantErr] = useState(null)
 
-  const [artistBy, setArtistBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'artist')?.[0] || '')
+  const [artistBy, setArtistBy] = useState(() => findHolder('artist'))
   const [artistQ, setArtistQ] = useState('')
   const [artistAns, setArtistAns] = useState('是')
 
-  const [jugBy, setJugBy] = useState(() => Object.entries(s.roles).find(([, r]) => r === 'juggler')?.[0] || '')
+  const [jugBy, setJugBy] = useState(() => findHolder('juggler'))
   const [jugList, setJugList] = useState([{ seat: '', role: '' }])
 
   const [deadBy, setDeadBy] = useState('')
@@ -69,7 +81,7 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
   const needSpy = mode === 'nominate' && b && s.alive.includes(b) && s.roles[b] === 'virgin' && !s.virgin_used && s.roles[a] === 'spy'
   const needRec = mode === 'slayer' && b && s.roles[a] === 'slayer' && !s.slayer_used && s.roles[b] === 'recluse'
 
-  async function genSavantAi() {
+  async function genSavantAi(excludeList = null) {
     const seat = +savantBy
     if (!seat) return setSavantErr('请先选择博学者座位')
     setSavantBusy(true); setSavantErr(null)
@@ -78,16 +90,85 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
         events: s.events,
         seat,
         intent: { kind: savantIntent },
+        ...(excludeList?.length ? { exclude: excludeList } : {}),
         client_id: clientId(),
         game_id: gid || '',
       })
       setSavantAi(r)
       setSavantText(r.display_text || '')
+      setSavantPickA(r.truth || '')
+      setSavantPickB(r.lie || '')
+      setSavantHistory((prev) => [...new Set([...prev, r.truth, r.lie].filter(Boolean))].slice(-8))
       if (r.error) setSavantErr(r.error)
     } catch (e) {
       setSavantErr(e.message)
     } finally {
       setSavantBusy(false)
+    }
+  }
+
+  function pickFromPool(slot, text) {
+    const nextA = slot === 'A' ? text : savantPickA
+    const nextB = slot === 'B' ? text : savantPickB
+    if (slot === 'A') setSavantPickA(text)
+    else setSavantPickB(text)
+    if (nextA && nextB) {
+      setSavantText(`1. ${nextA}\n2. ${nextB}`)
+    } else {
+      setSavantText(`1. ${nextA || nextB}`)
+    }
+  }
+
+  // 构建主操作区（真正在场/哲学家已夺取）vs 折叠伪装区（不在场但允许玩家假跳）
+  const primaryActions = []
+  const bluffActions = []
+  const openAction = (id) => {
+    if (id === 'slayer') { setMode('slayer'); setSel([]) }
+    else if (id === 'gossip') { setGossipBy(findHolder('gossip') || String(s.alive[0] || '')); setMode('gossip') }
+    else if (id === 'moonchild') {
+      setDeadBy(String(s.moonchild_pending || Object.entries(s.roles).find(([x, r]) => r === 'moonchild' && !s.alive.includes(+x))?.[0] || deadSeats[0] || ''))
+      setDeadTarget(''); setMode('moonchild')
+    } else if (id === 'savant') { setSavantBy(findHolder('savant') || String(s.alive[0] || '')); setMode('savant') }
+    else if (id === 'artist') { setArtistBy(findHolder('artist') || String(s.alive[0] || '')); setMode('artist') }
+    else if (id === 'juggler') { setJugBy(findHolder('juggler') || String(s.alive[0] || '')); setMode('juggler') }
+    else if (id === 'klutz') {
+      setDeadBy(String(s.klutz_pending || Object.entries(s.roles).find(([x, r]) => r === 'klutz' && !s.alive.includes(+x))?.[0] || deadSeats[0] || ''))
+      setDeadTarget(''); setMode('klutz')
+    }
+  }
+
+  if (ed === 'tb') {
+    const item = { id: 'slayer', label: '公开开枪（猎手）' }
+    if (hasActiveRole('slayer') && !s.slayer_used) primaryActions.push(item)
+    else bluffActions.push(item)
+  } else if (ed === 'bmr') {
+    const gItem = { id: 'gossip', label: '造谣声明（造谣者）' }
+    if (hasActiveRole('gossip')) primaryActions.push(gItem)
+    else bluffActions.push(gItem)
+    if (deadSeats.length > 0) {
+      const mItem = { id: 'moonchild', label: '月之子选人' }
+      if (s.moonchild_pending || deadSeats.some((x) => s.roles[x] === 'moonchild')) primaryActions.push(mItem)
+      else bluffActions.push(mItem)
+    }
+  } else if (ed === 'snv') {
+    const svItem = { id: 'savant', label: '博学者拜访（含 AI & 题库）' }
+    if (hasActiveRole('savant')) primaryActions.push(svItem)
+    else bluffActions.push(svItem)
+
+    if (!s.artist_used) {
+      const arItem = { id: 'artist', label: '艺术家提问' }
+      if (hasActiveRole('artist')) primaryActions.push(arItem)
+      else bluffActions.push(arItem)
+    }
+    if (s.day === 1) {
+      const jItem = { id: 'juggler', label: '第一天杂耍猜测' }
+      if (hasActiveRole('juggler')) primaryActions.push(jItem)
+      else bluffActions.push(jItem)
+    }
+    if (deadSeats.length > 0) {
+      const kItem = { id: 'klutz', label: '呆瓜选人' }
+      if (s.klutz_pending || deadSeats.some((x) => s.roles[x] === 'klutz')) primaryActions.push(kItem)
+      else bluffActions.push(kItem)
     }
   }
 
@@ -99,6 +180,20 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
             say={s.day_closed ? '今天的审判结束了，准备入夜吧。' : '天亮了，让大家自由讨论。'} />
           <div><div className="eyebrow">第 {s.day} 天</div><h2>{s.day_closed ? `今天已处决 ${name(s.executed)}` : '提名与投票'}</h2></div>
         </div>
+
+        {/* P0 修复：昨夜死亡的呆瓜 / 月之子天亮后顶部醒目必做提醒 */}
+        {s.klutz_pending && !mode && (
+          <div className="pending-alert">
+            <span>呆瓜（{name(s.klutz_pending)}）已死亡，请先完成公开选人！</span>
+            <button type="button" className="primary small" onClick={() => openAction('klutz')}>立即处理呆瓜</button>
+          </div>
+        )}
+        {s.moonchild_pending && !mode && (
+          <div className="pending-alert">
+            <span>月之子（{name(s.moonchild_pending)}）已死亡，请记录他指定的存活玩家！</span>
+            <button type="button" className="primary small" onClick={() => openAction('moonchild')}>立即处理月之子</button>
+          </div>
+        )}
 
         {s.mastermind_day && <p className="warn">主谋加时日生效中：今天若处决善良玩家则邪恶获胜，处决邪恶或无人处决则善良获胜！</p>}
         {s.vortox_active && !s.day_closed && <p className="warn">涡流在场提醒：今天若无人被处决，邪恶阵营将直接获胜！</p>}
@@ -112,20 +207,24 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
         )}
 
         {!mode && (
-          <div className="row wrap">
-            <button disabled={s.day_closed} onClick={() => { setMode('nominate'); setSel([]) }}>提名</button>
-            {ed === 'tb' && <button onClick={() => { setMode('slayer'); setSel([]) }}>公开开枪（猎手）</button>}
-            {ed === 'bmr' && <>
-              <button onClick={() => setMode('gossip')}>造谣声明（造谣者）</button>
-              {deadSeats.length > 0 && <button onClick={() => { setMode('moonchild'); setDeadBy(Object.entries(s.roles).find(([x, r]) => r === 'moonchild' && !s.alive.includes(+x))?.[0] || String(deadSeats[0])); setDeadTarget('') }}>月之子选人</button>}
-            </>}
-            {ed === 'snv' && <>
-              <button onClick={() => setMode('savant')}>博学者拜访（含 AI）</button>
-              {!s.artist_used && <button onClick={() => setMode('artist')}>艺术家提问</button>}
-              {s.day === 1 && <button onClick={() => setMode('juggler')}>杂耍猜测</button>}
-              {deadSeats.length > 0 && <button onClick={() => { setMode('klutz'); setDeadBy(Object.entries(s.roles).find(([x, r]) => r === 'klutz' && !s.alive.includes(+x))?.[0] || String(deadSeats[0])); setDeadTarget('') }}>呆瓜选人</button>}
-            </>}
-          </div>
+          <>
+            <div className="row wrap">
+              <button disabled={s.day_closed} onClick={() => { setMode('nominate'); setSel([]) }}>提名</button>
+              {primaryActions.map((act) => (
+                <button key={act.id} onClick={() => openAction(act.id)}>{act.label}</button>
+              ))}
+            </div>
+            {bluffActions.length > 0 && (
+              <details className="bluff-actions-fold">
+                <summary>更多 / 玩家伪装技能（不在场但有人假跳时可点此记录）</summary>
+                <div className="row wrap" style={{ marginTop: 8 }}>
+                  {bluffActions.map((act) => (
+                    <button key={act.id} type="button" className="ghost small" onClick={() => openAction(act.id)}>{act.label}</button>
+                  ))}
+                </div>
+              </details>
+            )}
+          </>
         )}
 
         {(mode === 'nominate' || mode === 'slayer') && (
@@ -133,7 +232,7 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
             <p>{mode === 'nominate' ? '先点提名者，再点被提名者：' : '先点开枪者，再点目标：'}
               <b>{a ? name(a) : '？'} → {b ? name(b) : '？'}</b></p>
             {needSpy && <label className="chk"><input type="checkbox" checked={spyTf} onChange={(e) => setSpyTf(e.target.checked)} />间谍此时登记为镇民（贞洁者会处决他）</label>}
-            {needRec && <label className="chk"><input type="checkbox" checked={recDemon} onChange={(e) => setRecDemon(e.target.checked)} />隐士此时登记为恶魔（会被打死）</label>}
+            {needRec && <label className="chk"><input type="checkbox" checked={recDemon} onChange={(e) => setRecDemon(e.target.checked)} />陌客此时登记为恶魔（会被打死）</label>}
             <div className="row">
               <button className="primary" disabled={busy || sel.length !== 2}
                 onClick={() => send(mode === 'nominate'
@@ -193,8 +292,8 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
         {mode === 'savant' && (
           <div className="card inner savant-box">
             <div className="row between wrap" style={{ marginTop: 0 }}>
-              <h4 style={{ margin: 0 }}>博学者拜访 · 真假双声明</h4>
-              <span className="tag">{s.vortox_active ? '涡流生效：建议两条全假' : '一条为真 · 一条为假'}</span>
+              <h4 style={{ margin: 0 }}>博学者拜访 · 10 大类真假断言引擎</h4>
+              <span className="tag">{s.vortox_active ? '涡流生效：双假句' : '引擎精准验证：一真一假'}</span>
             </div>
             <div className="row wrap">
               <select value={savantBy} onChange={(e) => setSavantBy(e.target.value)}>
@@ -206,20 +305,59 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
                 <option value="protect">意图：保护恶魔</option>
                 <option value="help">意图：给好人甜头</option>
               </select>
-              <button type="button" className="ghost" disabled={savantBusy || !savantBy} onClick={genSavantAi}>
-                {savantBusy ? 'AI 拟稿中…' : 'AI 生成双声明'}
+              <button type="button" className="btn-skip" disabled={savantBusy || !savantBy} onClick={() => genSavantAi(null)}>
+                {savantBusy ? '引擎筛选中…' : savantAi ? '重新生成' : '生成双声明 + 题库'}
               </button>
+              {savantAi && (
+                <button type="button" className="ghost small" disabled={savantBusy} onClick={() => genSavantAi(savantHistory)}>换一组</button>
+              )}
             </div>
             {savantAi && (
               <div className="hint small">
-                <b>{savantAi.source === 'model' ? savantAi.model : '本地兜底'}</b>：{savantAi.reason}
-                {!savantAi.vortox && <><br />真句：{savantAi.truth} ｜ 假句：{savantAi.lie}</>}
+                <b>{savantAi.model}</b>：{savantAi.reason}
+                {savantAi.all_false
+                  ? <><br />假句①：{savantAi.truth}<br />假句②：{savantAi.lie}</>
+                  : <><br />真句：{savantAi.truth}<br />假句：{savantAi.lie}</>}
               </div>
             )}
             {savantErr && <p className="warn small">{savantErr}</p>}
+
+            {/* 点菜自选区：引擎算好的 100% 精准真话/假话池，2 秒自搭神级双声明 */}
+            {savantAi?.pool && (
+              <details className="savant-pool">
+                <summary>展开本局精准真假备选池（点 1 句真 + 1 句假，2 秒自选搭配）</summary>
+                <div className="savant-pool-grid">
+                  {!savantAi.all_false && (
+                    <div>
+                      <div className="pool-head good">引擎验证 · 真话备选</div>
+                      <div className="pool-list">
+                        {savantAi.pool.truths.map((it, idx) => (
+                          <button key={idx} type="button" className={'pool-chip' + (savantPickA === it.text ? ' on' : '')}
+                            onClick={() => pickFromPool('A', it.text)}>
+                            <span className="pcat">{it.cat}</span>{it.text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <div className="pool-head demon">引擎验证 · 假话备选{savantAi.all_false ? '（涡流/醉毒：可点选两条）' : ''}</div>
+                    <div className="pool-list">
+                      {savantAi.pool.lies.map((it, idx) => (
+                        <button key={idx} type="button" className={'pool-chip' + (savantPickB === it.text || (savantAi.all_false && savantPickA === it.text) ? ' on' : '')}
+                          onClick={() => pickFromPool(savantAi.all_false && !savantPickA ? 'A' : 'B', it.text)}>
+                          <span className="pcat">{it.cat}</span>{it.text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </details>
+            )}
+
             <textarea rows={3} placeholder="1. 第一条声明&#10;2. 第二条声明" value={savantText} onChange={(e) => setSavantText(e.target.value)} />
             <div className="row wrap">
-              <button type="button" className="ghost" disabled={!savantText.trim()}
+              <button type="button" className="btn-skip" disabled={!savantText.trim()}
                 onClick={() => onShow?.({ type: 'info', seat: +savantBy || null, role: 'savant', info: { text: savantText.trim() } })}>
                 <Icon name="eye" size={16} />亮屏给博学者看
               </button>
@@ -249,7 +387,7 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
               ))}
             </div>
             <div className="row wrap">
-              <button type="button" className="ghost" disabled={!artistQ.trim()}
+              <button type="button" className="btn-skip" disabled={!artistQ.trim()}
                 onClick={() => onShow?.({ type: 'info', seat: +artistBy || null, role: 'artist', info: { text: `问：${artistQ.trim()}\n答：${artistAns}` } })}>
                 <Icon name="eye" size={16} />亮屏展示答案
               </button>

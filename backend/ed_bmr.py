@@ -23,7 +23,7 @@ BMR_ROLES = {
                     ability="每晚*选择一名玩家并猜测他的角色：若猜错，你死亡。"),
     "gossip": dict(cn="造谣者", team="townsfolk",
                    ability="每个白天可公开宣称一件事：若该声明为真，今晚会有一名玩家死亡。"),
-    "courtier": dict(cn="廷臣", team="townsfolk", act=0, pick_role="all", optional=True, once=True,
+    "courtier": dict(cn="侍臣", team="townsfolk", act=0, pick_role="all", optional=True, once=True,
                      ability="每局一次，夜晚可选择一个角色：若他在场，他会醉酒三天三夜。"),
     "professor": dict(cn="教授", team="townsfolk", act=1, dead_only=True, optional=True, once=True,
                       ability="每局一次，夜晚*可选择一名死亡玩家：若他是镇民，他复活。"),

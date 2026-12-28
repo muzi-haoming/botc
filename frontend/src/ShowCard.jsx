@@ -30,10 +30,11 @@ export default function ShowCard({ meta, s, card, close }) {
   const rObj = roleObj(meta, shownRole)
   const infoStr = card.type === 'info' ? fmtInfo(meta, shownRole, card.info, s.names) : ''
   const isMultiline = infoStr.includes('\n')
+  const bluffRoles = Array.isArray(card.bluffRoles) ? card.bluffRoles.filter(Boolean) : []
 
   return (
     <div className="show-card" role="dialog" aria-modal="true" aria-label="全屏展示卡">
-      <div className={'show-card-inner ornate-box' + (card.grimoire ? ' show-grim-wide' : '')}>
+      <div className={'show-card-inner ornate-box' + (card.grimoire || bluffRoles.length > 0 ? ' show-grim-wide' : '')}>
         <CornerFiligree />
         {card.eyebrow && <div className="eyebrow">{card.eyebrow}</div>}
         <OrnamentDivider />
@@ -61,6 +62,24 @@ export default function ShowCard({ meta, s, card, close }) {
         {card.type === 'ack' && <>
           <h1 className={'show-big' + (card.grimoire ? ' show-grim-title' : '')}>{card.title}</h1>
           {card.lines?.map((line, i) => <p key={i} className="show-line">{line}</p>)}
+          {bluffRoles.length > 0 && (
+            <div className="show-bluffs-wrap">
+              <div className="eyebrow" style={{ marginBottom: 12 }}>不在场好人角色（恶魔伪装牌）</div>
+              <div className="show-bluff-cards">
+                {bluffRoles.map((r) => {
+                  const bo = roleObj(meta, r)
+                  if (!bo) return null
+                  return (
+                    <div key={r} className={'bluff-card ' + bo.team}>
+                      <Companion role={r} size={86} />
+                      <div className="bluff-name">{bo.cn}</div>
+                      <div className={'bluff-team ' + bo.team}>{TEAM_CN[bo.team]}</div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           {card.grimoire && <SpyGrimoireRing meta={meta} s={s} />}
         </>}
 
@@ -91,7 +110,7 @@ function SpyGrimoireRing({ meta, s }) {
           if ((s.poisoned_seats || []).includes(x) || s.poisoned === x) marks.push(['毒', 'poison'])
           if ((s.protected_seats || []).includes(x) || s.protected === x) marks.push(['护', 'protect'])
           if ((s.drunk_seats || []).includes(x) || role === 'drunk') marks.push(['醉', 'drunk'])
-          if (s.red_herring === x) marks.push(['鲱', 'herring'])
+          if (s.red_herring === x) marks.push(['扰', 'herring'])
           if (Object.values(s.master || {}).includes(x)) marks.push(['主', 'master'])
           if (dead && s.ghost.includes(x)) marks.push(['票', 'ghost'])
           const cls = ['seat', 'medallion', teamOf(meta, role), dead && 'dead', small && 'small'].filter(Boolean).join(' ')

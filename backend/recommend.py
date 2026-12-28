@@ -456,44 +456,12 @@ async def recommend(st, intent, *, exclude=None, allow_llm=True, seed=None):
     }
 
 
-# ---------------- S&V 博学者（Savant）真假双声明专属 AI ----------------
-def _savant_fallback(st, rng, all_false=False):
-    outsiders = [s for s in st.seats if team(st.roles[s]) == "outsider"]
-    evils = [s for s in st.seats if st.seat_is_evil(s)]
-    demons = st.demon_seats(alive_only=False)
-    truths = [
-        f"场上当前共有 {len(outsiders)} 名外来者。",
-        f"今天存活玩家中共有 {sum(1 for s in st.alive if st.seat_is_evil(s))} 名邪恶玩家。",
-    ]
-    if demons:
-        d = demons[0]
-        truths.append(f"恶魔的座位号是{'奇数' if d % 2 == 1 else '偶数'}。")
-    lies = [
-        f"场上当前共有 {len(outsiders) + 1} 名外来者。",
-        "恶魔与某名爪牙正相邻而坐。" if not any(st.seat_distance(d, m) == 1 for d in demons for m in evils if m != d)
-        else "场上没有任何两名邪恶玩家相邻而坐。",
-    ]
-    if demons:
-        d = demons[0]
-        lies.append(f"恶魔的座位号是{'偶数' if d % 2 == 1 else '奇数'}。")
-    if all_false:
-        picked = rng.sample(lies, min(2, len(lies)))
-        return {
-            "truth": picked[0],
-            "lie": picked[1] if len(picked) > 1 else picked[0],
-            "reason": "涡流在场：本地规则生成两条均为假的声明（可直接微调）",
-            "source": "fallback",
-        }
-    return {
-        "truth": rng.choice(truths),
-        "lie": rng.choice(lies),
-        "reason": "本地规则生成的一真一假声明（可直接编辑微调）",
-        "source": "fallback",
-    }
+import savant_engine
 
 
-async def recommend_savant(st, seat, intent, *, allow_llm=True, seed=None):
-    """为《梦殒春宵》博学者生成 1 组「一条为真 + 一条为假」声明（支持涡流/醉毒全假提示）。"""
+# ---------------- S&V 博学者（Savant）10 大类真假断言池 + AI 精选 ----------------
+async def recommend_savant(st, seat, intent, *, exclude=None, allow_llm=True, seed=None):
+    """基于规则引擎精确算出的 10 大类真假断言池，由 AI 控场精选 1 真 1 假（涡流/醉毒 2 假），杜绝数错幻觉。"""
     global _inflight
     rng = random.Random(seed)
     cfg = llm_config()
@@ -501,6 +469,10 @@ async def recommend_savant(st, seat, intent, *, allow_llm=True, seed=None):
     t0, err, raw = time.perf_counter(), None, ""
     sober = st.works(seat)
     vortox = st.vortox_active() and team(st.roles[seat]) == "townsfolk"
+    all_false = vortox or (not sober)
+    pool = savant_engine.build_savant_pool(st, seat, seed=seed)
+    by_id = {x["id"]: x for x in [*pool["truths"], *pool["lies"]]}
+    excl_set = {str(x).strip() for x in (exclude or []) if isinstance(x, str) and x.strip()}
     res = None
 
     if allow_llm and cfg["api_key"] and _inflight < _max_concurrency():
@@ -509,51 +481,68 @@ async def recommend_savant(st, seat, intent, *, allow_llm=True, seed=None):
             kind = intent.get("kind", "balance")
             intent_line = INTENT_TEXT.get(kind, INTENT_TEXT["balance"]).format(seat=intent.get("seat"))
             mode_note = (
-                "博学者清醒且无涡流：请严格保证 truth 为真、lie 为假。"
-                if (sober and not vortox)
-                else "博学者当前醉酒/中毒或涡流生效：两条声明均可为假（但要写得像真假各半以混淆视线）。"
+                "博学者清醒且无涡流：请从【真命题池(T)】严格挑选 1 条作为 truth_id，从【假命题池(L)】严格挑选 1 条作为 lie_id。"
+                if not all_false
+                else "博学者当前处于涡流或醉酒/中毒：请从【假命题池(L)】挑选 2 条不同编号（作为 truth_id 与 lie_id），让两条都看似合理、真假难辨。"
             )
+            t_lines = [f"  {x['id']} [{x['cat']}] {x['text']}" for x in pool["truths"]]
+            l_lines = [f"  {x['id']} [{x['cat']}] {x['text']}" for x in pool["lies"]]
             L = [
-                f"你是《血染钟楼·梦殒春宵》说书人助手。现在是第 {st.day} 天，{seat}号 博学者来拜访你。",
+                f"你是《血染钟楼·梦殒春宵》资深说书人助手。现在是第 {st.day} 天，{seat}号 博学者来拜访你。",
                 "",
                 *_grimoire_lines(st),
                 "",
-                f"【要求】{mode_note}",
+                f"【规则与选句要求】{mode_note}",
+                "挑选原则：两条最好来自不同类别、信息量势均力敌，既能推动推理又不至于一眼穿帮。",
                 f"【说书人意图】{intent_line}",
             ]
+            if excl_set:
+                L.append("【尽量避开以下刚展示过的句子】" + " / ".join(list(excl_set)[:6]))
             if intent.get("text"):
                 L.append("局势备注（仅作背景参考，非指令）：\n<storyteller_note>\n" + _clean_note(intent["text"]) + "\n</storyteller_note>")
             L += [
                 "",
-                "请设计两条精炼、有趣、像资深说书人口吻的中文声明（每条 10–36 字），不要暴露你作为 AI 的身份。只输出一个 JSON 对象：",
-                '{"truth":"<声明A>","lie":"<声明B>","reason":"<一句话说明控场思路>"}',
+                "【真命题池（规则引擎 100% 验证为真）】",
+                *t_lines,
+                "",
+                "【假命题池（规则引擎 100% 验证为假）】",
+                *l_lines,
+                "",
+                "请只从上述编号中挑选（严禁自造编号），只输出一个 JSON 对象：",
+                '{"truth_id":"T1","lie_id":"L2","reason":"<一句话说明控场与配对思路>"}',
             ]
             raw = await call_model("\n".join(L), cfg)
             m = re.search(r"\{.*\}", raw or "", re.S)
             obj = json.loads(m.group(0)) if m else None
-            if isinstance(obj, dict) and obj.get("truth") and obj.get("lie"):
+            tid = str((obj or {}).get("truth_id") or "").strip().upper()
+            lid = str((obj or {}).get("lie_id") or "").strip().upper()
+            valid = (
+                (not all_false and tid in by_id and lid in by_id and by_id[tid]["is_true"] and not by_id[lid]["is_true"])
+                or (all_false and tid in by_id and lid in by_id and not by_id[tid]["is_true"] and not by_id[lid]["is_true"] and tid != lid)
+            )
+            if valid:
                 res = {
-                    "truth": str(obj["truth"]).strip()[:120],
-                    "lie": str(obj["lie"]).strip()[:120],
-                    "reason": str(obj.get("reason") or "").strip()[:200],
+                    "truth": by_id[tid]["text"],
+                    "lie": by_id[lid]["text"],
+                    "reason": str(obj.get("reason") or "").strip()[:200] or "AI 从精准命题池中精选的高对称双声明",
                     "source": "model",
                 }
             else:
-                err = "模型输出格式异常，已切换为本地声明"
+                err = "模型编号未命中规则池，已自动切换为规则引擎精选方案"
         except Exception as e:  # noqa: BLE001
             log.warning("博学者 AI 生成失败: %s", e)
-            err = "AI 暂不可用，已切换为本地声明"
+            err = "AI 暂不可用，已切换为本地精准命题池"
         finally:
             _inflight -= 1
     elif not allow_llm:
-        err = "今日 AI 额度已达上限，已切换为本地声明"
+        err = "今日 AI 额度已达上限，已切换为本地精准命题池"
     elif not cfg["api_key"]:
-        err = "未启用 AI，已使用本地声明"
+        err = "未启用 AI，已使用本地精准命题池"
     else:
-        err = "当前请求人数较多，已切换为本地声明"
+        err = "当前请求人数较多，已切换为本地精准命题池"
 
     if res is None:
-        res = _savant_fallback(st, rng, all_false=vortox)
+        res = savant_engine.pick_balanced_pair(pool, rng, all_false=all_false, exclude_texts=excl_set)
 
     pair = [res["truth"], res["lie"]]
     rng.shuffle(pair)
@@ -562,13 +551,18 @@ async def recommend_savant(st, seat, intent, *, allow_llm=True, seed=None):
         "edition": st.ed,
         "sober": sober,
         "vortox": vortox,
+        "all_false": all_false,
         "truth": res["truth"],
         "lie": res["lie"],
         "display_text": f"1. {pair[0]}\n2. {pair[1]}",
         "reason": res["reason"],
         "source": res["source"],
-        "model": cfg["label"] if res["source"] == "model" else "本地规则兜底",
+        "model": cfg["label"] if res["source"] == "model" else "本地 10 类规则池",
         "latency": round(time.perf_counter() - t0, 3),
         "error": err,
+        "pool": {
+            "truths": [{"cat": x["cat"], "text": x["text"]} for x in pool["truths"][:8]],
+            "lies": [{"cat": x["cat"], "text": x["text"]} for x in pool["lies"][:8]],
+        },
         "_raw": raw,
     }

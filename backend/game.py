@@ -154,7 +154,10 @@ class State:
 
     def pending(self):
         if self.phase == "night":
-            return dict(self.queue[0])
+            p = dict(self.queue[0])
+            if p.get("kind") == "choose" and p.get("role") in ("pit_hag_deaths", "gossip", "klutz_pick", "moonchild_pick"):
+                p["options"] = [0, *sorted(self.alive)]
+            return p
         if self.phase == "day":
             return {"kind": "day", "open_vote": self.current, "closed": self.day_closed}
         return {"kind": self.phase, "winner": self.winner, "reason": self.win_reason}
@@ -229,6 +232,7 @@ class State:
 
         self.n = n
         self.roles = dict(enumerate(roles, 1))
+        self.init_roles = dict(self.roles)
         self.alignments = {s: ("evil" if is_evil(r) else "good") for s, r in self.roles.items()}
         self.names = ev.get("names") or [f"{i}号" for i in self.seats]
         need(isinstance(self.names, list) and len(self.names) == n, "名字数量与人数不符")
@@ -246,9 +250,9 @@ class State:
         self.red_herring = ev.get("red_herring")
         if ed == "tb" and any(self.acting(s) == "fortune_teller" for s in self.seats):
             need(is_int(self.red_herring) and self.red_herring in self.seats and not is_evil(self.roles[self.red_herring]),
-                 "占卜师在场时要指定一名好人作为红鲱鱼")
+                 "占卜师在场时要指定一名好人作为干扰项（红鲱鱼）")
         else:
-            need(self.red_herring is None, "没有占卜师，不需要红鲱鱼")
+            need(self.red_herring is None, "没有占卜师，不需要干扰项")
 
         # BMR 疯子假恶魔（可选，不填默认取本场真恶魔）
         self.lunatic_as = ev.get("lunatic_as")
@@ -323,6 +327,10 @@ class State:
         self.gossip_true_today = False
         self.gossip_statements = []
         self.moonchild_target = None
+        self.moonchild_pending = None
+        self.moonchild_used = False
+        self.klutz_pending = None
+        self.klutz_used = False
         self.witch_cursed = None
         self.juggler_guesses = []
         self.savant_done_today = False
@@ -334,9 +342,55 @@ class State:
         self.malfunctioned_today = set()
         self.extra_notes = []
 
+        # 博学者 10 大类断言引擎轻量历史追踪字段
+        self.first_executed_seat = None
+        self.first_executed_init_role = None
+        self.had_alignment_change = False
+        self.had_nonfatal_execution = False
+        self.pit_hag_changed_tonight = False
+        self.pit_hag_changed_last_night = False
+        self.night_demon_targets = []
+        self.last_night_demon_targets = []
+        self.night_target_counts = {}
+        self.last_night_target_counts = {}
+        self.night_first_woken = None
+        self.last_night_first_woken = None
+        self.night_self_targeted_good = False
+        self.last_night_self_targeted_good = False
+        self.last_night_poisoned_tf = False
+        self.day_first_nominator = None
+        self.day_last_yes_voter = None
+        self.prev_day_first_nominator = None
+        self.prev_day_last_yes_voter = None
+        self.clockmaker_first_night_true = None
+
         self._start_night()
 
     # ---------------- 夜晚 ----------------
+    def _insert_ordered_step(self, order_key, step):
+        """按当晚官方夜表顺序动态插入步骤（用于哲学家夺能、心上人/理发师夜死、麻脸巫婆熬新恶魔等）。"""
+        order = self.ed_data["first_night"] if self.day == 1 else self.ed_data["other_nights"]
+        if order_key not in order:
+            self.queue.append(step)
+            return
+        idx = order.index(order_key)
+        # 将队列中各步骤的 role 映射到其在夜表中的基准位置
+        alias = {
+            "barber": "barber_swap",
+            "sweetheart": "sweetheart_drunk",
+            "gossip": "gossip_kill",
+            "moonchild_pick": "moonchild_kill",
+            "godfather": "godfather_info" if self.day == 1 else "godfather",
+            "pit_hag_deaths": "barber_swap",
+        }
+        pos = len(self.queue)
+        for i, q in enumerate(self.queue):
+            qr = alias.get(q.get("role"), q.get("role"))
+            if qr in order and order.index(qr) > idx:
+                pos = i
+                break
+        self.queue.insert(pos, step)
+
     def _start_night(self):
         self.phase, self.day = "night", self.day + 1
         self.poison = self.protected = None
@@ -351,7 +405,23 @@ class State:
         self.woke_tonight = set()
         self.witch_cursed = None
         self.madness = {}
+        self.pit_hag_changed_tonight = False
+        self.night_demon_targets = []
+        self.night_target_counts = {}
+        self.night_first_woken = None
+        self.night_self_targeted_good = False
         self.queue = []
+
+        # P0 修复：白天刚死于处决（或白天遗漏）的呆瓜，入夜前必须先结算选人
+        if self.klutz_pending is not None and not self.klutz_used and self.alive:
+            ks = self.klutz_pending
+            self.queue.append({
+                "kind": "choose",
+                "role": "klutz_pick",
+                "seat": ks,
+                "options": [0, *sorted(self.alive)],
+                "note": f"呆瓜（{ks}号）已死亡：请选择他公开指定的存活玩家（选到邪恶立即邪恶胜；选 0 = 跳过）",
+            })
 
         order = self.ed_data["first_night"] if self.day == 1 else self.ed_data["other_nights"]
         for key in order:
@@ -390,8 +460,19 @@ class State:
             if self.moonchild_target is not None:
                 t = self.moonchild_target
                 self.moonchild_target = None
+                self.moonchild_pending = None
+                self.moonchild_used = True
                 self.queue.append({"kind": "ack", "role": "moonchild_kill", "seat": t,
                                    "note": f"月之子结算：{t}号（{'善良，将死亡' if not self.seat_is_evil(t) else '邪恶，无事发生'}）"})
+            elif self.moonchild_pending is not None and not self.moonchild_used and self.alive:
+                ms = self.moonchild_pending
+                self.queue.append({
+                    "kind": "choose",
+                    "role": "moonchild_pick",
+                    "seat": ms,
+                    "options": [0, *sorted(self.alive)],
+                    "note": f"月之子（{ms}号）已死亡：选择他公开指定的存活玩家（若为善良今晚死亡；选 0 = 跳过）",
+                })
             return
         if key == "barber_swap":
             if self.barber_died_flag and self.demon_seats(alive_only=True):
@@ -470,10 +551,15 @@ class State:
     def _active(self, st):
         s, role = st["seat"], st["role"]
         when = ALL_ROLES.get(role, {}).get("when")
-        if s is None or st["kind"] == "choose" or role in ("lunatic_info", "evil_twin_info", "moonchild_kill"):
+        if s is None or st["kind"] == "choose" or role in ("lunatic_info", "evil_twin_info", "moonchild_kill", "exorcist_hit", "snake_swap"):
             return True
         if role == "barber" and st["kind"] == "target":
             return True
+        if role == "lunatic":
+            return self.roles[s] == "lunatic" and s in self.alive
+        if role in ALL_ROLES and st["kind"] in ("target", "info") and self.acting(s) != role:
+            # 座位在夜里中途被麻脸巫婆变身或舞蛇人交换，不再以旧角色唤醒
+            return False
         if when == "killed":
             return s in self.killed
         if when == "executed" and self.executed is None:
@@ -499,8 +585,10 @@ class State:
     def _step(self, ev):
         st = self.queue.pop(0)
         kind, role, s = st["kind"], st["role"], st["seat"]
-        if s is not None and role not in ("lunatic_info", "evil_twin_info", "moonchild_kill", "barber"):
+        if s is not None and role not in ("lunatic_info", "evil_twin_info", "moonchild_kill", "moonchild_pick", "klutz_pick", "barber", "exorcist_hit", "snake_swap"):
             self.woke_tonight.add(s)
+            if self.night_first_woken is None:
+                self.night_first_woken = s
 
         if kind == "ack":
             if role == "moonchild_kill" and s is not None:
@@ -551,12 +639,15 @@ class State:
             elif role == "seamstress":
                 v = {**v, "players": self.picks[(s, self.day)]}
             self.check_info(role, s, v, info_kind=info_kind)
+            if role == "clockmaker" and self.day == 1:
+                self.clockmaker_first_night_true = self._eval_info_true(role, s, v, info_kind=info_kind)
             if role == "grandmother" and "player" in v and self.works(s):
                 self.grandchild = v["player"]
             self.infos.append({"seat": s, "night": self.day, "role": role, "info": v})
         elif kind == "choose":
             c = ev.get("choice")
-            need(c in st["options"], f"只能从 {st['options']} 中选")
+            opts = [0, *sorted(self.alive)] if role in ("pit_hag_deaths", "gossip", "klutz_pick", "moonchild_pick") else st["options"]
+            need(c in opts, f"只能从 {opts} 中选")
             self._choose(role, s, c)
         if self.phase == "night":
             self._advance()
@@ -588,6 +679,16 @@ class State:
             if c != 0:
                 self._die(c, "pit_hag")
             self._check_win()
+        elif role == "klutz_pick":
+            self.klutz_pending = None
+            self.klutz_used = True
+            if c != 0 and s is not None and self.works(s) and self.seat_is_evil(c):
+                self._win("evil", "呆瓜选中了邪恶玩家")
+        elif role == "moonchild_pick":
+            self.moonchild_pending = None
+            self.moonchild_used = True
+            if c != 0 and s is not None and self.works(s) and not self.seat_is_evil(c):
+                self._try_kill(c, "moonchild")
 
     def _check_goon(self, actor, targets):
         """BMR 莽夫：每晚第一个用能力选择莽夫的清醒健康玩家立即醉酒，莽夫转变为其阵营。"""
@@ -601,10 +702,20 @@ class State:
                 self.night_drunk.add(actor)
                 self._note_malfunction(actor)
                 self.alignments[t] = "evil" if self.seat_is_evil(actor) else "good"
+                self.had_alignment_change = True
                 return True
         return False
 
     def _target(self, role, s, tg, role_pick=None):
+        # 博学者夜间行动统计（所有目标选择）
+        if tg:
+            for x in tg:
+                self.night_target_counts[x] = self.night_target_counts.get(x, 0) + 1
+            if is_demon(role):
+                self.night_demon_targets.extend(tg)
+            if s is not None and s in tg and not self.seat_is_evil(s):
+                self.night_self_targeted_good = True
+
         # 莽夫优先拦截
         if role not in ("lunatic", "barber") and self._check_goon(s, tg):
             if role in ("chambermaid", "dreamer", "seamstress"):
@@ -732,8 +843,12 @@ class State:
                 d_role = self.roles[t]
                 self.roles[s], self.roles[t] = d_role, "snake_charmer"
                 self.alignments[s], self.alignments[t] = "evil", "good"
+                self.had_alignment_change = True
                 self.perm_poison.add(t)
                 self._note_malfunction(t)
+                # 舞蛇人若在他夜变成恶魔，当晚新恶魔应正常开刀
+                if self.day > 1 and not any(q.get("role") == d_role and q.get("seat") == s for q in self.queue):
+                    self._insert_ordered_step(d_role, {"kind": "target", "role": d_role, "seat": s, "count": 1, "optional": False})
                 self.queue.insert(0, {"kind": "ack", "role": "snake_swap", "seat": s,
                                       "note": f"舞蛇人成功：{s}号成为邪恶{CN[d_role]}，原恶魔 {t}号变为善良且中毒的舞蛇人"})
         elif role == "witch" and works:
@@ -744,10 +859,27 @@ class State:
             t = tg[0]
             if role_pick and role_pick not in self.roles.values():
                 self.roles[t] = role_pick
+                self.pit_hag_changed_tonight = True
                 if is_demon(role_pick):
-                    self.queue.insert(0, {"kind": "choose", "role": "pit_hag_deaths", "seat": None,
-                                          "options": [0, *sorted(self.alive)],
-                                          "note": f"麻脸巫婆制造了新恶魔 {CN[role_pick]}：由说书人决定今晚谁死亡（0 = 无人死亡）"})
+                    # P0 修复：先按官方顺序让新熬出的恶魔今晚开刀（新方古刀外来者可正常跳车传刀），
+                    # 再在恶魔步骤之后弹出说书人「生死无常」裁决！
+                    if not any(q.get("role") == role_pick and q.get("seat") == t for q in self.queue):
+                        self._insert_ordered_step(role_pick, {
+                            "kind": "target",
+                            "role": role_pick,
+                            "seat": t,
+                            "count": 1,
+                            "optional": False,
+                            "note": f"麻脸巫婆新制造的恶魔 {CN[role_pick]}：先按常规开刀（新方古刀外来者可跳车传刀）",
+                        })
+                    if not any(q.get("role") == "pit_hag_deaths" for q in self.queue):
+                        self._insert_ordered_step("barber_swap", {
+                            "kind": "choose",
+                            "role": "pit_hag_deaths",
+                            "seat": None,
+                            "options": [0, *sorted(self.alive)],
+                            "note": f"生死无常（麻脸巫婆造出 {CN[role_pick]}）：恶魔已开刀，是否额外致死一名玩家？（0 = 不额外致死；如需取消刚发生的刀可点座位复活）",
+                        })
                 else:
                     self._check_win()
         elif role == "barber":
@@ -760,6 +892,7 @@ class State:
                 self.fang_gu_jumped = True
                 self.roles[t] = "fang_gu"
                 self.alignments[t] = "evil"
+                self.had_alignment_change = True
                 self._die(s, "fang_gu_jump")
                 self.queue.insert(0, {"kind": "ack", "role": "fang_gu", "seat": t, "note": "你成为了新的邪恶方古"})
             else:
@@ -876,11 +1009,37 @@ class State:
             if any(self.roles[m] == "minstrel" and m in self.alive and self.works(m) for m in self.seats):
                 self.minstrel_drunk_day = self.day + 1
 
-        # 理发师 / 心上人死亡触发夜间队列标记
+        # P0 修复：理发师 / 心上人死亡触发（若死于夜晚则当晚立即动态入队，绝不漏弹！）
         if self.roles[s] == "barber" and self.works(s):
-            self.barber_died_flag = True
+            if self.phase == "night" and self.demon_seats(alive_only=True) and not any(q.get("role") == "barber" for q in self.queue):
+                d = self.demon_seats(alive_only=True)[0]
+                self._insert_ordered_step("barber_swap", {
+                    "kind": "target",
+                    "role": "barber",
+                    "seat": d,
+                    "count": 2,
+                    "optional": True,
+                    "note": "理发师今晚死亡：恶魔可选择两名非恶魔玩家交换角色（也可跳过）",
+                })
+            else:
+                self.barber_died_flag = True
         if self.roles[s] == "sweetheart" and self.works(s):
-            self.sweetheart_died_flag = True
+            if self.phase == "night" and not any(q.get("role") == "sweetheart" for q in self.queue):
+                self._insert_ordered_step("sweetheart_drunk", {
+                    "kind": "choose",
+                    "role": "sweetheart",
+                    "seat": None,
+                    "options": list(self.seats),
+                    "note": "心上人今晚死亡：选择一名玩家从此永久醉酒",
+                })
+            else:
+                self.sweetheart_died_flag = True
+
+        # P0 修复：呆瓜 / 月之子死亡记录待触发标记
+        if self.roles[s] == "klutz" and not self.klutz_used:
+            self.klutz_pending = s
+        if self.roles[s] == "moonchild" and not self.moonchild_used:
+            self.moonchild_pending = s
 
         if is_demon(self.roles[s]) and cause != "fang_gu_jump":
             self._demon_died(cause)
@@ -942,6 +1101,18 @@ class State:
     # ---------------- 白天 ----------------
     def _start_day(self):
         self.phase = "day"
+        # 归档昨晚行动快照供白天博学者引擎精准求值
+        self.pit_hag_changed_last_night = self.pit_hag_changed_tonight
+        self.last_night_demon_targets = list(self.night_demon_targets)
+        self.last_night_target_counts = dict(self.night_target_counts)
+        self.last_night_first_woken = self.night_first_woken
+        self.last_night_self_targeted_good = self.night_self_targeted_good
+        self.last_night_poisoned_tf = any(team(self.roles[x]) == "townsfolk" and self.poisoned(x) for x in self.seats)
+        self.prev_day_first_nominator = self.day_first_nominator
+        self.prev_day_last_yes_voter = self.day_last_yes_voter
+        self.day_first_nominator = None
+        self.day_last_yes_voter = None
+
         self.nominators, self.nominees, self.votes = set(), set(), {}
         self.current, self.day_closed = None, False
         self.executed = self.executed_role = None
@@ -962,6 +1133,8 @@ class State:
         need(tg not in self.nominees, "每人每天只能被提名一次")
         self.nominators.add(by)
         self.nominees.add(tg)
+        if self.day_first_nominator is None:
+            self.day_first_nominator = by
 
         if team(self.roles[by]) == "minion":
             self.minion_nominated_today = True
@@ -995,6 +1168,8 @@ class State:
                 need(self.master.get(b) in voters, f"管家 {b} 号的主人没投票，管家不能投")
         if any(is_demon(self.roles[v]) for v in voters):
             self.demon_voted_today = True
+        if voters:
+            self.day_last_yes_voter = voters[-1]
         self.ghost -= set(voters)
         self.votes[self.current] = len(voters)
         self.current = None
@@ -1008,7 +1183,7 @@ class State:
             demon = is_demon(self.roles[tg])
             if self.roles[tg] == "recluse":
                 demon = ev.get("recluse_as_demon")
-                need(isinstance(demon, bool), "需要说书人决定：隐士此时是否登记为恶魔")
+                need(isinstance(demon, bool), "需要说书人决定：陌客此时是否登记为恶魔")
             died = self.works(by) and demon and tg in self.alive
         if died:
             self._die(tg, "slayer")
@@ -1028,8 +1203,11 @@ class State:
         by, tg = self.seat(ev.get("by"), "月之子"), self.seat(ev.get("target"), "目标")
         need(by not in self.alive, "月之子死亡后才能触发")
         need(tg in self.alive, "只能选择存活玩家")
-        if self.roles[by] == "moonchild" and self.works(by):
-            self.moonchild_target = tg
+        if self.roles[by] == "moonchild":
+            self.moonchild_pending = None
+            self.moonchild_used = True
+            if self.works(by):
+                self.moonchild_target = tg
 
     def _juggler(self, ev):
         need(self.day == 1, "杂耍艺人只能在第一天公开猜测")
@@ -1051,8 +1229,11 @@ class State:
         by, tg = self.seat(ev.get("by"), "呆瓜"), self.seat(ev.get("target"), "目标")
         need(by not in self.alive, "呆瓜死亡后才能触发")
         need(tg in self.alive, "只能选择存活玩家")
-        if self.roles[by] == "klutz" and self.works(by) and self.seat_is_evil(tg):
-            self._win("evil", "呆瓜选中了邪恶玩家")
+        if self.roles[by] == "klutz":
+            self.klutz_pending = None
+            self.klutz_used = True
+            if self.works(by) and self.seat_is_evil(tg):
+                self._win("evil", "呆瓜选中了邪恶玩家")
 
     def _savant(self, ev):
         by = self.seat(ev.get("by"), "博学者")
@@ -1088,6 +1269,8 @@ class State:
             self.roles[s] = val
         elif action == "align":
             need(val in ("good", "evil"), "阵营只能是 good 或 evil")
+            if self.alignments.get(s) != val:
+                self.had_alignment_change = True
             self.alignments[s] = val
         elif action == "drunk":
             if s in self.manual_drunk:
@@ -1138,16 +1321,22 @@ class State:
     def _execute(self, s, pacifist_save=False):
         was_alive = s in self.alive
         self.executed, self.executed_role, self.day_closed = s, self.roles[s], True
+        if self.first_executed_seat is None:
+            self.first_executed_seat = s
+            self.first_executed_init_role = self.init_roles.get(s, self.roles[s])
 
         # 魔鬼代言人免处决
         if s == self.da_protected:
+            self.had_nonfatal_execution = True
             return
         # 和平主义者保善良不死（说书人勾选）
         if pacifist_save and not self.seat_is_evil(s) and any(
                 self.roles[p] == "pacifist" and p in self.alive and self.works(p) for p in self.seats):
+            self.had_nonfatal_execution = True
             return
         # 水手 / 茶艺师 / 弄臣 处决免死
         if self._safe_from_kill(s, "execution"):
+            self.had_nonfatal_execution = True
             return
 
         # 善良双子被处决 → 邪恶直接胜
@@ -1465,6 +1654,8 @@ def state_payload(st, events):
         "juggler_guesses": st.juggler_guesses,
         "savant_done_today": st.savant_done_today,
         "artist_used": st.artist_used,
+        "klutz_pending": st.klutz_pending,
+        "moonchild_pending": st.moonchild_pending,
         "dead_minions_active": sorted(st.dead_minions_active),
         "master": st.master,
         "infos": st.infos,

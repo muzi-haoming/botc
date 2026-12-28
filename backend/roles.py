@@ -89,7 +89,7 @@ def is_demon(role) -> bool:
 
 
 def regs(role, ed_id: str = "tb") -> set:
-    """角色可登记成的角色集合（隐士 / 间谍仅在暗流涌动存在）。"""
+    """角色可登记成的角色集合（陌客 / 间谍仅在暗流涌动存在）。"""
     if isinstance(role, frozenset):
         return role
     bt = get_edition(ed_id)["teams"]
