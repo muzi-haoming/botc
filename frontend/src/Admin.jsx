@@ -56,6 +56,7 @@ export default function Admin() {
   const [exporting, setExporting] = useState(false)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState('feedback')
+  const [gameFilter, setGameFilter] = useState('all') // all | active | completed | dropped | reset
   const [chartMode, setChartMode] = useState('traffic') // traffic | ai
   const [copiedKey, setCopiedKey] = useState(null)
 
@@ -87,6 +88,15 @@ export default function Admin() {
 
   useEffect(() => {
     if (token && !data) load(token)
+  }, [token, data, load])
+
+  // 停留在密室页面时每 30 秒静默刷新一次实时在线人数（切后台自动暂停）
+  useEffect(() => {
+    if (!token || !data) return
+    const id = setInterval(() => {
+      if (!document.hidden) load(token)
+    }, 30000)
+    return () => clearInterval(id)
   }, [token, data, load])
 
   function onLogin(e) {
@@ -187,6 +197,7 @@ export default function Admin() {
 
   const {
     server,
+    live = { active_users: 0, active_games: 0, browsing_users: 0, window_play_min: 15, window_browse_min: 5, active_list: [] },
     summary,
     trend_14d: trend,
     lake_files: lakeFiles = [],
@@ -197,6 +208,8 @@ export default function Admin() {
   } = data
   const llmPct = Math.min(100, Math.round((server.daily_llm_used / Math.max(1, server.daily_llm_limit)) * 100))
   const adoptPct = summary.total_outcomes ? Math.round((summary.adopted_outcomes / summary.total_outcomes) * 100) : 0
+  const filteredGames = gameFilter === 'all' ? games : games.filter((g) => g.status === gameFilter)
+  const fmtIdle = (sec) => (sec < 60 ? `${sec}秒前` : `${Math.floor(sec / 60)}分钟前`)
 
   return (
     <div className="admin-page">
@@ -226,6 +239,45 @@ export default function Admin() {
 
       {err && <div className="card warn">{err}</div>}
 
+      {/* 此刻实时在线（严格区分「真正在带局」与「仅浏览首页」） */}
+      <section className="card ornate-box admin-live-card">
+        <CornerFiligree />
+        <div className="admin-live-head">
+          <div className="live-stat primary-live">
+            <span className="live-dot" />
+            <div>
+              <div className="kpi-label">此刻正在带局（近 {live.window_play_min} 分钟真实对局操作）</div>
+              <div className="live-num">
+                {live.active_users} <span className="kpi-unit">人 · {live.active_games} 桌活跃</span>
+              </div>
+            </div>
+          </div>
+          <div className="live-stat secondary-live">
+            <div>
+              <div className="kpi-label">仅浏览首页 / 围观（近 {live.window_browse_min} 分钟未开局）</div>
+              <div className="live-num muted-num">
+                {live.browsing_users} <span className="kpi-unit">人</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        {live.active_list?.length > 0 ? (
+          <div className="live-tables">
+            {live.active_list.map((t, i) => (
+              <span key={i} className="live-table-pill">
+                <i className="live-dot small" />
+                <b>{EDITION_CN[t.edition || 'tb'] || t.edition}</b>
+                <span>{t.n}人 · 第{t.day}{t.phase === 'night' ? '夜' : t.phase === 'day' ? '天' : '（完）'} · {t.events_count}步</span>
+                {t.room_id && <span className="muted">房间 {t.room_id}</span>}
+                <span className="muted">{fmtIdle(t.idle_sec)}</span>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="muted small" style={{ margin: '10px 0 0' }}>此刻暂无活跃对局（每 30 秒自动刷新）。</p>
+        )}
+      </section>
+
       {/* 4 宫格鎏金 KPI 卡 */}
       <section className="admin-kpis">
         <div className="card ornate-box kpi-card">
@@ -249,10 +301,10 @@ export default function Admin() {
 
         <div className="card ornate-box kpi-card">
           <CornerFiligree />
-          <div className="kpi-label">对局沉淀</div>
-          <div className="kpi-num">{summary.total_games} <span className="kpi-unit">归档局</span></div>
+          <div className="kpi-label">全量对局沉淀（含试用与中途）</div>
+          <div className="kpi-num">{summary.total_games} <span className="kpi-unit">局</span></div>
           <div className="kpi-meta">
-            打完 <b>{summary.completed_games}</b> 局 · 平均 <b>{summary.avg_players || '-'}</b> 人 · 累计开局 {summary.total_setups} 场
+            打完 <b>{summary.completed_games}</b> · 进行中 <b>{summary.active_games || 0}</b> · 试用/中途 <b>{summary.dropped_games || 0}</b> · 均 {summary.avg_players || '-'} 人
           </div>
         </div>
 
@@ -301,7 +353,7 @@ export default function Admin() {
             采纳偏好（{outcomes.length}）
           </button>
           <button className={tab === 'games' ? 'on' : ''} onClick={() => setTab('games')}>
-            归档对局（{games.length}）
+            全部对局（{games.length}）
           </button>
           <button className={tab === 'files' ? 'on' : ''} onClick={() => setTab('files')}>
             数据湖文件（{lakeFiles.length}）
@@ -440,45 +492,60 @@ export default function Admin() {
         )}
 
         {tab === 'games' && (
-          games.length === 0 ? (
-            <p className="muted center-text" style={{ padding: '32px 0' }}>暂无归档对局记录。</p>
-          ) : (
-            <div className="admin-list">
-              {games.map((g, idx) => {
-                const ck = `game-${idx}`
-                return (
-                  <article key={idx} className="admin-item">
-                    <div className="row between wrap" style={{ margin: 0 }}>
-                      <div className="row wrap" style={{ margin: 0 }}>
-                        {g.winner ? (
-                          <span className={'admin-pill ' + (g.winner === 'good' ? 'good' : 'demon')}>
-                            {g.winner === 'good' ? '好人胜' : '邪恶胜'} · {g.win_reason}
-                          </span>
-                        ) : (
-                          <span className="admin-pill outsider">未完局重开</span>
-                        )}
-                        <span className="muted small">{g.time}</span>
-                        <span className="tag">{EDITION_CN[g.edition || 'tb'] || g.edition}</span>
-                        <span className="tag">{g.n} 人局</span>
-                        <span className="tag">第 {g.day} 天 · {g.events_count} 步</span>
-                        {g.room_id && <span className="tag">房间 {g.room_id}</span>}
-                      </div>
-                    </div>
-                    <details className="admin-snap">
-                      <summary>展开整局原始 JSONL 记录与事件序列（{g.events_count} 条）</summary>
-                      <div className="row between" style={{ marginTop: 6 }}>
-                        <span className="muted small">可直接用于复盘重放或模型训练清洗</span>
-                        <button type="button" className="ghost small" onClick={() => copyJson(ck, g.raw_record)}>
-                          <Icon name="copy" size={14} />{copiedKey === ck ? '已复制' : '复制整局 JSON'}
-                        </button>
-                      </div>
-                      <pre className="admin-pre">{JSON.stringify(g.raw_record, null, 2)}</pre>
-                    </details>
-                  </article>
-                )
-              })}
+          <>
+            <div className="row wrap" style={{ marginBottom: 12 }}>
+              {[
+                ['all', `全部 (${games.length})`],
+                ['active', `进行中 (${games.filter((g) => g.status === 'active').length})`],
+                ['completed', `已完成 (${games.filter((g) => g.status === 'completed').length})`],
+                ['dropped', `试用 / 中途退出 (${games.filter((g) => g.status === 'dropped').length})`],
+                ['reset', `手动重开 (${games.filter((g) => g.status === 'reset').length})`],
+              ].map(([k, label]) => (
+                <button key={k} type="button" className={'chip' + (gameFilter === k ? ' on' : '')} onClick={() => setGameFilter(k)}>{label}</button>
+              ))}
             </div>
-          )
+            {filteredGames.length === 0 ? (
+              <p className="muted center-text" style={{ padding: '32px 0' }}>该分类下暂无对局记录。</p>
+            ) : (
+              <div className="admin-list">
+                {filteredGames.map((g, idx) => {
+                  const ck = `game-${idx}`
+                  const stBadge = g.status === 'completed'
+                    ? { cls: g.winner === 'good' ? 'good' : 'demon', text: `${g.winner === 'good' ? '已完成 · 好人胜' : '已完成 · 邪恶胜'}${g.win_reason ? ' · ' + g.win_reason : ''}` }
+                    : g.status === 'active'
+                      ? { cls: 'good', text: '进行中（实时）' }
+                      : g.status === 'reset'
+                        ? { cls: 'outsider', text: '手动重开' }
+                        : { cls: 'minion', text: '试用 / 中途退出' }
+                  return (
+                    <article key={g.game_id || idx} className="admin-item">
+                      <div className="row between wrap" style={{ margin: 0 }}>
+                        <div className="row wrap" style={{ margin: 0 }}>
+                          <span className={'admin-pill ' + stBadge.cls}>{stBadge.text}</span>
+                          <span className="muted small">更新 {g.time}</span>
+                          <span className="tag">{EDITION_CN[g.edition || 'tb'] || g.edition}</span>
+                          <span className="tag">{g.n} 人局</span>
+                          <span className="tag">第 {g.day} {g.phase === 'night' ? '夜' : g.phase === 'day' ? '天' : '轮'} · {g.events_count} 步</span>
+                          {g.last_event && <span className="tag">末步：{g.last_event}</span>}
+                          {g.room_id && <span className="tag">房间 {g.room_id}</span>}
+                        </div>
+                      </div>
+                      <details className="admin-snap">
+                        <summary>展开整局脱敏事件快照（{g.events_count} 步 · 开局于 {g.started_time || g.time}）</summary>
+                        <div className="row between" style={{ marginTop: 6 }}>
+                          <span className="muted small">game_id: {g.game_id || '-'} · 可直接复制用于复盘重放</span>
+                          <button type="button" className="ghost small" onClick={() => copyJson(ck, g.raw_record)}>
+                            <Icon name="copy" size={14} />{copiedKey === ck ? '已复制' : '复制整局 JSON'}
+                          </button>
+                        </div>
+                        <pre className="admin-pre">{JSON.stringify(g.raw_record, null, 2)}</pre>
+                      </details>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </>
         )}
 
         {tab === 'files' && (

@@ -143,7 +143,9 @@ def health():
 
 @app.get("/api/meta")
 def api_meta(request: Request):
-    admin_stats.record_metric("visits", _client_ip(request))
+    ip = _client_ip(request)
+    admin_stats.record_metric("visits", ip)
+    admin_stats.record_presence("browse", ip)
     cfg = rec.llm_config()
     return {
         "roles": ROLES,
@@ -192,6 +194,34 @@ async def api_apply(request: Request):
     else:
         admin_stats.record_metric("applies", ip)
     new_events = [*events, ev]
+    raw_gid = str(b.get("game_id") or "")
+    raw_cid = str(b.get("client_id") or "")
+    raw_rid = str(b.get("room_id") or "")
+    gid = raw_gid if _HEX_ID_RE.match(raw_gid) else ""
+    cid = raw_cid if _HEX_ID_RE.match(raw_cid) else ""
+    rid = raw_rid if _ROOM_ID_RE.match(raw_rid) else ""
+    if st.phase != "setup":
+        admin_stats.record_presence(
+            "play",
+            ip,
+            client_id=cid,
+            game_id=gid,
+            edition=st.ed,
+            phase=st.phase,
+            day=st.day,
+            n=st.n,
+            events_count=len(new_events),
+            room_id=rid,
+        )
+        admin_stats.record_game_session(
+            st,
+            _anonymize_events(new_events, st.n),
+            game_id=gid,
+            client_id=cid,
+            room_id=rid,
+            ip=ip,
+            reason="over" if st.phase == "over" else "",
+        )
     return state_payload(st, new_events)
 
 
@@ -257,6 +287,17 @@ async def api_recommend(request: Request):
 
     allow_llm = _consume_daily_llm()
     admin_stats.record_metric("recs", ip, force_flush=True)
+    admin_stats.record_presence(
+        "play",
+        ip,
+        client_id=client_id if _HEX_ID_RE.match(client_id) else "",
+        game_id=game_id if _HEX_ID_RE.match(game_id) else "",
+        edition=st.ed,
+        phase=st.phase,
+        day=st.day,
+        n=st.n,
+        events_count=len(events),
+    )
     out = await rec.recommend(st, intent, exclude=exclude, allow_llm=allow_llm)
     raw = out.pop("_raw", "")
 
@@ -301,6 +342,19 @@ async def api_savant_recommend(request: Request):
     exclude = [str(x)[:120] for x in raw_excl[:10]] if isinstance(raw_excl, list) else None
     allow_llm = _consume_daily_llm()
     admin_stats.record_metric("recs", ip, force_flush=True)
+    cid_s = str(b.get("client_id") or "")
+    gid_s = str(b.get("game_id") or "")
+    admin_stats.record_presence(
+        "play",
+        ip,
+        client_id=cid_s if _HEX_ID_RE.match(cid_s) else "",
+        game_id=gid_s if _HEX_ID_RE.match(gid_s) else "",
+        edition=st.ed,
+        phase=st.phase,
+        day=st.day,
+        n=st.n,
+        events_count=len(events),
+    )
     out = await rec.recommend_savant(st, seat, intent, exclude=exclude, allow_llm=allow_llm)
     raw = out.pop("_raw", "")
     lake.append("rec", {
@@ -388,6 +442,9 @@ async def api_telemetry_game(request: Request):
         meta["reason"] = raw_meta["reason"]
     if isinstance(raw_meta.get("room_id"), str) and _ROOM_ID_RE.match(raw_meta["room_id"]):
         meta["room_id"] = raw_meta["room_id"]
+    anon = _anonymize_events(events, st.n)
+    cid_g = str(b.get("client_id") or "")
+    gid_g = str(b.get("game_id") or "")
     lake.append("game", {
         "edition": st.ed,
         "n": st.n,
@@ -395,9 +452,18 @@ async def api_telemetry_game(request: Request):
         "day": st.day,
         "winner": st.winner,
         "win_reason": st.win_reason,
-        "events": _anonymize_events(events, st.n),
+        "events": anon,
         "meta": meta,
-    }, client_id=str(b.get("client_id") or ""), game_id=str(b.get("game_id") or ""))
+    }, client_id=cid_g, game_id=gid_g)
+    admin_stats.record_game_session(
+        st,
+        anon,
+        game_id=gid_g if _HEX_ID_RE.match(gid_g) else "",
+        client_id=cid_g if _HEX_ID_RE.match(cid_g) else "",
+        room_id=meta.get("room_id", ""),
+        ip=_client_ip(request),
+        reason=meta.get("reason", ""),
+    )
     return {"ok": True}
 
 

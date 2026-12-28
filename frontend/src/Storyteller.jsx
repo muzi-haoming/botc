@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createRoom, getRoom, req, resetRoomGame, saveRoomState, telemetry } from './api.js'
+import { clientId, createRoom, getRoom, req, resetRoomGame, saveRoomState, telemetry } from './api.js'
 import Ring from './Ring.jsx'
 import Setup from './Setup.jsx'
 import NightStep from './NightStep.jsx'
@@ -89,7 +89,13 @@ export default function Storyteller({ meta, roomId }) {
   async function send(ev) {
     setBusy(true)
     try {
-      const d = await req('/api/apply', { events: s.events || [], event: ev })
+      const d = await req('/api/apply', {
+        events: s.events || [],
+        event: ev,
+        game_id: gid,
+        client_id: clientId(),
+        room_id: roomId,
+      })
       applyState(d)
       return true
     } catch (e) {
@@ -157,7 +163,13 @@ export default function Storyteller({ meta, roomId }) {
     if (baseSetup.evil_twin_good != null && nextTwin) baseSetup.evil_twin_good = nextTwin
     setBusy(true)
     try {
-      const d = await req('/api/apply', { events: [], event: baseSetup })
+      const d = await req('/api/apply', {
+        events: [],
+        event: baseSetup,
+        game_id: gid,
+        client_id: clientId(),
+        room_id: roomId,
+      })
       applyState(d)
       say('已按玩家盲抽结果锁定魔典座位！')
     } catch (e) {

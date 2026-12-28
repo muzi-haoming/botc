@@ -238,11 +238,37 @@ def run():
 
         os.environ["ADMIN_TOKEN"] = "SuperSecretTestToken_2026"
         try:
-            # 正确密钥验证聚合统计准确
+            # 模拟一局只走了 2 步就离开的“试用局”（不调 /api/telemetry/game），验证仍被自动记录且同局 Upsert 去重
+            trial_gid = "deadbeef12345678"
+            trial_cid = "cafe000011112222"
+            tr1 = client.post("/api/apply", json={
+                "events": [],
+                "event": {"t": "setup", "edition": "tb", "roles": ["washerwoman", "chef", "empath", "saint", "poisoner", "imp"], "names": ["甲", "乙", "丙", "丁", "戊", "己"]},
+                "game_id": trial_gid,
+                "client_id": trial_cid,
+                "room_id": "TRY001",
+            })
+            assert tr1.status_code == 200, tr1.text
+            tr2 = client.post("/api/apply", json={
+                "events": tr1.json()["events"],
+                "event": {"t": "step", "targets": [2]},
+                "game_id": trial_gid,
+                "client_id": trial_cid,
+                "room_id": "TRY001",
+            })
+            assert tr2.status_code == 200, tr2.text
+
+            # 正确密钥验证聚合统计准确（含 live 两档实时在线 & 半途试用局快照）
             r = client.get("/api/admin/overview", headers={"Authorization": "Bearer SuperSecretTestToken_2026"})
             assert r.status_code == 200, r.text
             ov = r.json()
-            assert ov["summary"]["total_games"] == 1
+            assert ov["live"]["active_users"] >= 1
+            assert ov["live"]["active_games"] >= 1
+            assert any(x["room_id"] == "TRY001" for x in ov["live"]["active_list"])
+            trial_games = [g for g in ov["recent_games"] if g["game_id"] == trial_gid]
+            assert len(trial_games) == 1 and trial_games[0]["events_count"] == 2 and trial_games[0]["status"] == "active"
+            assert trial_games[0]["raw_record"]["events"][0]["names"] == ["1号", "2号", "3号", "4号", "5号", "6号"]  # 已脱敏
+            assert ov["summary"]["total_games"] >= 2
             assert ov["summary"]["total_recs"] >= 1
             assert ov["summary"]["total_feedback"] == 1
             assert ov["summary"]["today_setups"] >= 1
@@ -250,17 +276,17 @@ def run():
             assert ov["recent_feedback"][0]["contact"] == "小红书@测试玩家"
             assert ov["recent_feedback"][0]["game"]["n"] == 6
             assert len(ov["recent_outcomes"]) == 1
-            assert len(ov["lake_files"]) >= 4
+            assert len(ov["lake_files"]) >= 5
             assert "raw_record" in ov["recent_recs"][0] and "raw_record" in ov["recent_games"][0]
 
-            # 验证数据湖 .tar.gz 安全打包导出（未鉴权 401，鉴权通过返回合法 gzip 归档）
+            # 验证数据湖 .tar.gz 安全打包导出（未鉴权 401，鉴权通过返回合法 gzip 归档，且含 sessions/）
             assert client.get("/api/admin/lake/export").status_code == 401
             er = client.get("/api/admin/lake/export", headers={"Authorization": "Bearer SuperSecretTestToken_2026"})
             assert er.status_code == 200 and er.headers.get("content-type") == "application/gzip"
             import io, tarfile
             with tarfile.open(fileobj=io.BytesIO(er.content), mode="r:gz") as tf:
                 names = tf.getnames()
-                assert any(n.startswith("lake/game/") for n in names) and any(n.startswith("lake/feedback/") for n in names), names
+                assert any(n.startswith("lake/game/") for n in names) and any(n.startswith("lake/sessions/") for n in names) and any(n.startswith("lake/feedback/") for n in names), names
 
             # 连续错误 5 次触发防爆破锁定 429
             app_mod._ip_buckets["admin_fail"].clear()

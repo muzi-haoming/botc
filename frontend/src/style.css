@@ -1209,7 +1209,7 @@ button, .btn {
 .layout > .ring-stage { position: sticky; top: 66px; }
 @media (max-width: 900px) { .layout > .ring-stage { position: relative; top: 0; } }
 
-/* 高精天文钟盘贴图（精准去纯黑边 + 立体投影） */
+/* 高精天文钟盘贴图（复古古铜做旧色调 + 精准去纯黑边 + 立体深投影） */
 .astrolabe-img {
   position: absolute;
   inset: 0;
@@ -1221,7 +1221,16 @@ button, .btn {
   pointer-events: none;
   user-select: none;
   z-index: 0;
-  filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.85));
+  filter: sepia(0.22) contrast(1.06) brightness(0.88) saturate(0.84) drop-shadow(0 12px 30px rgba(0, 0, 0, 0.9));
+}
+.dial-patina-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
 }
 
 /* 结束胜负横幅（仅游戏结束时浮于钟盘中央） */
@@ -2357,4 +2366,68 @@ button.seat.medallion.small, .seat.medallion.small {
 .draw-mark {
   font-size: 0.78rem;
   color: #d6c8e8;
+}
+
+
+/* ==================== Admin 实时在线横幅 ==================== */
+.admin-live-card {
+  margin-bottom: 18px;
+  padding: 18px 22px;
+}
+.admin-live-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.live-stat {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.live-num {
+  font-family: var(--serif);
+  font-size: 1.95rem;
+  font-weight: 700;
+  color: #f6dc9b;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+.live-num.muted-num {
+  color: #cfc4df;
+  font-size: 1.65rem;
+}
+.live-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #4cd98c;
+  box-shadow: 0 0 0 4px rgba(76, 217, 140, 0.22), 0 0 12px rgba(76, 217, 140, 0.65);
+  flex-shrink: 0;
+}
+.live-dot.small {
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 6px rgba(76, 217, 140, 0.7);
+}
+.live-tables {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(212, 175, 106, 0.22);
+}
+.live-table-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: rgba(76, 217, 140, 0.08);
+  border: 1px solid rgba(76, 217, 140, 0.34);
+  font-size: 0.84rem;
+  color: #eef5f0;
 }
