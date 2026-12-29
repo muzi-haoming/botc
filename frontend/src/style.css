@@ -2678,3 +2678,81 @@ button:disabled:not(.seat):not(.draw-card),
   color: var(--gold-bright);
   text-decoration: underline;
 }
+
+
+/* =====================================================================
+   亮色（白天羊皮纸）模式全面修复：
+   1. 令牌实底始终为深色釉面，锁定亮象牙字与鎏金纹章，绝不被亮色模式染暗
+   2. 左侧魔典舞台 .ring-stage 同步为暖羊皮纸画框，与右侧面板成对开古籍
+   3. 补齐头像徽章、开局剧本卡、临场裁决、待办提醒、亮屏卡在亮色模式的清晰度
+   ===================================================================== */
+:root[data-theme="day"] .ring-stage {
+  background: radial-gradient(circle at 50% 48%, #faf3e4 0%, #efe2c8 74%, #e3d0ad 100%);
+  border-color: rgba(154, 116, 44, 0.45);
+  box-shadow:
+    inset 0 0 0 4px rgba(250, 243, 228, 0.85),
+    inset 0 0 0 5px rgba(154, 116, 44, 0.2),
+    0 12px 30px rgba(60, 40, 10, 0.14);
+}
+:root[data-theme="day"] .astrolabe-img {
+  filter: sepia(0.18) contrast(1.05) brightness(0.92) saturate(0.88) drop-shadow(0 10px 22px rgba(48, 30, 8, 0.42));
+}
+:root[data-theme="day"] .seat.medallion {
+  box-shadow: 0 6px 16px rgba(48, 30, 8, 0.42);
+}
+:root[data-theme="day"] .seat.medallion .role {
+  color: #f8eed9;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.72);
+}
+:root[data-theme="day"] .seat.medallion .sigil {
+  color: #f3dfb0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.78));
+}
+:root[data-theme="day"] .seat.medallion .under-name {
+  color: #f8eed9;
+  background: rgba(34, 23, 12, 0.88);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+:root[data-theme="day"] .ring-legend {
+  background: rgba(252, 246, 234, 0.88);
+  border-color: rgba(154, 116, 44, 0.34);
+  color: #4f3e28;
+}
+:root[data-theme="day"] .st-buddy .sigil {
+  border-color: rgba(154, 116, 44, 0.5);
+  background: radial-gradient(circle at 50% 30%, #fffaf0, #ead8b2);
+  color: #7c5618;
+}
+:root[data-theme="day"] .edition-card {
+  background: linear-gradient(180deg, #fffaf0, #f1e3c7);
+  border-color: rgba(154, 116, 44, 0.34);
+}
+:root[data-theme="day"] .edition-card.active {
+  border-color: #9a6e1d;
+  box-shadow: inset 0 0 0 1px rgba(154, 110, 29, 0.35), 0 4px 16px rgba(154, 110, 29, 0.16);
+}
+:root[data-theme="day"] .edition-cn { color: #2b1d0c; }
+:root[data-theme="day"] .st-adjust-box {
+  background: rgba(235, 221, 194, 0.52);
+  border-color: rgba(154, 116, 44, 0.42);
+}
+:root[data-theme="day"] .pending-alert {
+  background: rgba(196, 46, 62, 0.12);
+  border-color: #c23545;
+  color: #8c1824;
+}
+/* 全屏亮屏展示卡始终为深黑金仪式背景，锁定内部亮色字与图标，不受白天变量影响 */
+:root[data-theme="day"] .show-card {
+  --ink: #f7eedb;
+  --muted: #c2b4d2;
+  --gold: #d4af6a;
+  --gold-bright: #ebd094;
+  --sel: #e3c178;
+}
+:root[data-theme="day"] .show-card .sigil {
+  color: #ebd094;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.6));
+}
+:root[data-theme="day"] .show-card .show-line-big {
+  color: #f7eedb;
+}
