@@ -14,9 +14,9 @@ const CAT_META = {
 
 const INTENT_CN = {
   balance: '平衡局势',
-  frame: '诬陷目标',
-  protect: '保护恶魔',
-  help: '给好人甜头',
+  frame: '定向栽赃',
+  protect: '掩护邪恶',
+  help: '辅助善良',
 }
 
 function shortDevice(ua = '') {

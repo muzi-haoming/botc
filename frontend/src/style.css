@@ -2662,3 +2662,19 @@ button:disabled:not(.seat):not(.draw-card),
   box-shadow: none;
   text-shadow: none;
 }
+
+/* 首页底部 ICP 备案公示行 */
+.icp-line {
+  margin: 10px 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+}
+.icp-line a {
+  color: var(--muted);
+  text-decoration: none;
+}
+.icp-line a:hover {
+  color: var(--gold-bright);
+  text-decoration: underline;
+}

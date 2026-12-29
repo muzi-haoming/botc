@@ -4,7 +4,7 @@ import InfoInput, { complete } from './InfoInput.jsx'
 import { cn, fmtInfo, isDemon, seatName } from './util.js'
 
 const INTENTS = [
-  ['balance', '平衡'], ['frame', '诬陷'], ['protect', '保护恶魔'], ['help', '给好人甜头'],
+  ['balance', '平衡局势'], ['frame', '定向栽赃'], ['protect', '掩护邪恶'], ['help', '辅助善良'],
 ]
 
 export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
@@ -20,7 +20,7 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
   }
 
   async function run(exclude = null) {
-    if (intent.kind === 'frame' && !intent.seat) return setErr('先选要诬陷的座位')
+    if (intent.kind === 'frame' && !intent.seat) return setErr('请先选择定向栽赃的座位')
     setLoading(true); setErr(null); setEditing(null)
     try {
       const r = await req('/api/recommend', {
@@ -55,8 +55,8 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
           <button key={k} className={'chip' + (intent.kind === k ? ' on' : '')} onClick={() => updateIntent({ ...intent, kind: k })}>{l}</button>
         ))}
         {intent.kind === 'frame' && (
-          <select value={intent.seat || ''} onChange={(e) => updateIntent({ ...intent, seat: +e.target.value || undefined })} aria-label="诬陷谁">
-            <option value="">诬陷谁？</option>
+          <select value={intent.seat || ''} onChange={(e) => updateIntent({ ...intent, seat: +e.target.value || undefined })} aria-label="选择栽赃目标">
+            <option value="">选择栽赃目标…</option>
             {Array.from({ length: s.n }, (_, i) => i + 1).filter((x) => !isDemon(meta, s.roles[x])).map((x) => (
               <option key={x} value={x}>{seatName(s.names, x)}（{cn(meta, s.roles[x])}）</option>
             ))}

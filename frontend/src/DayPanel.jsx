@@ -301,9 +301,9 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
                 {s.alive.map((x) => <option key={x} value={x}>{name(x)}（{cn(meta, s.roles[x])}）</option>)}
               </select>
               <select value={savantIntent} onChange={(e) => setSavantIntent(e.target.value)} aria-label="控场意图">
-                <option value="balance">意图：平衡</option>
-                <option value="protect">意图：保护恶魔</option>
-                <option value="help">意图：给好人甜头</option>
+                <option value="balance">控场：平衡局势</option>
+                <option value="protect">控场：掩护邪恶</option>
+                <option value="help">控场：辅助善良</option>
               </select>
               <button type="button" className="btn-skip" disabled={savantBusy || !savantBy} onClick={() => genSavantAi(null)}>
                 {savantBusy ? '引擎筛选中…' : savantAi ? '重新生成' : '生成双声明 + 题库'}

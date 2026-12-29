@@ -154,6 +154,9 @@ export default function Home({ meta }) {
           对局与推荐记录将匿名保存，用于持续改进 AI 说书人助手 ·{' '}
           <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>刚上线欢迎挑刺，点这里提 Bug 或建议</button>
         </p>
+        <p className="icp-line">
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">京ICP备2026094465号-1</a>
+        </p>
       </footer>
       {fbOpen && <FeedbackModal close={() => setFbOpen(false)} page="home" />}
     </div>
