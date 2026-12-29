@@ -519,9 +519,9 @@ html { transition: background-color 1.2s ease; }
 .m-lose .c-glow { opacity: .3; animation: none; }
 @keyframes c-droop { 50% { transform: translateY(2px) rotate(2deg); } }
 .hand-up .c-hand-l { transform: translate(-2px, -52px); }
-.ghost { opacity: .62; filter: saturate(.25) drop-shadow(0 0 12px rgba(170,190,255,.45)); }
-.ghost .c-figure { animation: c-haunt 5s ease-in-out infinite; }
-.ghost .c-shadow { opacity: .15; }
+.companion.ghost { opacity: .62; filter: saturate(.25) drop-shadow(0 0 12px rgba(170,190,255,.45)); }
+.companion.ghost .c-figure { animation: c-haunt 5s ease-in-out infinite; }
+.companion.ghost .c-shadow { opacity: .15; }
 @keyframes c-haunt { 50% { transform: translateY(-9px); } }
 
 /* 揭开斗篷：斗篷滑落淡出，徽章转进来，火星向外散 */
@@ -795,9 +795,6 @@ button, .btn {
   border: 1px solid rgba(212, 175, 106, 0.32);
   background: linear-gradient(180deg, rgba(34, 26, 48, 0.92), rgba(22, 17, 33, 0.96));
   box-shadow: inset 0 1px 0 rgba(235, 208, 148, 0.08);
-}
-:root[data-theme="day"] button, :root[data-theme="day"] .btn {
-  background: linear-gradient(180deg, #fcf7ec, #efe3ca);
 }
 button:hover:not(:disabled), .btn:hover {
   border-color: rgba(212, 175, 106, 0.68);
@@ -2480,4 +2477,188 @@ button.seat.medallion.tiny, .seat.medallion.tiny {
   border: 1px solid rgba(76, 217, 140, 0.34);
   font-size: 0.84rem;
   color: #eef5f0;
+}
+
+
+/* =====================================================================
+   全局多按钮组统一撞色体系 · 方案 4（实心鎏金 × 亮金镶边黑曜石）
+   彻底告别灰暗疑似禁用态，同步全站所有操作按钮组并适配昼夜双模式
+   （使用 :where() 压低排除列表优先级，确保 .tabs / :disabled 等精准覆盖）
+   ===================================================================== */
+button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.primary):not(.danger)),
+.btn:where(:not(.primary):not(.danger)),
+button.ghost:where(:not(.icon-btn)),
+.btn.ghost,
+a.btn:where(:not(.primary):not(.danger)),
+a.btn.ghost,
+.home-top a.btn,
+button.btn-skip,
+.btn-skip {
+  background: linear-gradient(180deg, rgba(46, 35, 24, 0.92), rgba(24, 18, 14, 0.96));
+  border: 1.5px solid #e8c574;
+  color: #fae8ba;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-decoration: none;
+  box-shadow: inset 0 0 12px rgba(232, 197, 116, 0.16), 0 4px 14px rgba(0, 0, 0, 0.52);
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.primary):not(.danger)):hover:not(:disabled),
+.btn:where(:not(.primary):not(.danger)):hover,
+button.ghost:where(:not(.icon-btn)):hover:not(:disabled),
+.btn.ghost:hover,
+a.btn:where(:not(.primary):not(.danger)):hover,
+a.btn.ghost:hover,
+.home-top a.btn:hover,
+button.btn-skip:hover:not(:disabled),
+.btn-skip:hover {
+  background: linear-gradient(180deg, rgba(68, 51, 30, 0.96), rgba(38, 28, 18, 0.98));
+  border-color: #fff0c2;
+  color: #fff7df;
+  box-shadow: inset 0 0 16px rgba(243, 218, 150, 0.28), 0 0 16px rgba(232, 197, 116, 0.28), 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+/* 白天羊皮纸模式适配：亮古铜镶边暖象牙按键，同样一眼可点 */
+:root[data-theme="day"] button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.primary):not(.danger)),
+:root[data-theme="day"] .btn:where(:not(.primary):not(.danger)),
+:root[data-theme="day"] button.ghost:where(:not(.icon-btn)),
+:root[data-theme="day"] .btn.ghost,
+:root[data-theme="day"] a.btn:where(:not(.primary):not(.danger)),
+:root[data-theme="day"] a.btn.ghost,
+:root[data-theme="day"] button.btn-skip,
+:root[data-theme="day"] .btn-skip {
+  background: linear-gradient(180deg, #fcf6e8, #efe0be);
+  border: 1.5px solid #a87a2a;
+  color: #2a1c0a;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 244, 0.85), 0 3px 10px rgba(82, 54, 14, 0.14);
+}
+:root[data-theme="day"] button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.primary):not(.danger)):hover:not(:disabled),
+:root[data-theme="day"] .btn:where(:not(.primary):not(.danger)):hover,
+:root[data-theme="day"] button.ghost:where(:not(.icon-btn)):hover:not(:disabled),
+:root[data-theme="day"] .btn.ghost:hover,
+:root[data-theme="day"] button.btn-skip:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fffaf0, #ead4a6);
+  border-color: #7d5717;
+  color: #1a1004;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px rgba(125, 87, 23, 0.22);
+}
+
+/* 选中态次级按钮（如 toggle 开关）保持明显满金高亮 */
+button.ghost.on {
+  background: linear-gradient(180deg, #e2c27a, #b88b3a);
+  border-color: #fff0c2;
+  color: #1a1105;
+}
+:root[data-theme="day"] button.primary,
+:root[data-theme="day"] .btn.primary {
+  background: linear-gradient(180deg, #e4c171 0%, #bd903d 52%, #996d22 100%);
+  border: 1px solid #8a6018;
+  color: #1a1105;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.7), 0 4px 12px rgba(138, 96, 24, 0.28);
+}
+:root[data-theme="day"] button.danger,
+:root[data-theme="day"] .btn.danger {
+  background: linear-gradient(180deg, #c23f4d, #8d222e);
+  border: 1px solid #8d222e;
+  color: #fff;
+  font-weight: 700;
+}
+:root[data-theme="day"] button.chip.on,
+:root[data-theme="day"] button.num-btn.on {
+  background: linear-gradient(180deg, #d8ab4c, #b07f23);
+  border-color: #8f6315;
+  color: #fffdf8;
+}
+
+/* 顶部切换页签保持清爽下划线风格（不被全局盒状框污染） */
+.tabs button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  box-shadow: none;
+}
+.tabs button:hover:not(:disabled) {
+  background: rgba(232, 197, 116, 0.08);
+  border-color: transparent;
+  border-bottom-color: rgba(232, 197, 116, 0.55);
+  color: #fae8ba;
+  box-shadow: none;
+}
+.tabs button.on {
+  background: linear-gradient(180deg, transparent, rgba(212, 175, 106, 0.14));
+  border-color: transparent;
+  border-bottom-color: #e8c574;
+  color: #fae8ba;
+  box-shadow: none;
+}
+:root[data-theme="day"] .tabs button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+:root[data-theme="day"] .tabs button.on,
+:root[data-theme="day"] .tabs button:hover:not(:disabled) {
+  color: var(--ink);
+  border-bottom-color: #a87a2a;
+}
+
+/* 筛选胶囊 / 人数按键 / 图标按钮同步提升清晰度 */
+button.chip:not(.on),
+button.num-btn:not(.on) {
+  border: 1px solid rgba(232, 197, 116, 0.52);
+  background: rgba(34, 26, 22, 0.82);
+  color: #f4e2b8;
+}
+:root[data-theme="day"] button.chip:not(.on),
+:root[data-theme="day"] button.num-btn:not(.on) {
+  border-color: rgba(168, 122, 42, 0.55);
+  background: #f7eed9;
+  color: #2b1d0c;
+}
+button.icon-btn {
+  border: 1px solid rgba(232, 197, 116, 0.36);
+  background: rgba(32, 24, 20, 0.65);
+  color: #ebd094;
+}
+button.icon-btn:hover:not(:disabled) {
+  border-color: #f3da96;
+  color: #fff6dc;
+  background: rgba(54, 40, 26, 0.88);
+}
+:root[data-theme="day"] button.icon-btn {
+  border-color: rgba(168, 122, 42, 0.52);
+  background: #f7eed9;
+  color: #5c4015;
+}
+:root[data-theme="day"] button.icon-btn:hover:not(:disabled) {
+  border-color: #7d5717;
+  background: #efe0be;
+  color: #261808;
+}
+
+/* 真正禁用态统一：低透明暗灰虚线框，与可点击的亮金黑曜石按钮拉开绝对视觉鸿沟 */
+button:disabled:not(.seat):not(.draw-card),
+.btn:disabled {
+  opacity: 0.36;
+  filter: grayscale(0.88);
+  background: rgba(20, 16, 28, 0.45);
+  border: 1px dashed rgba(169, 155, 184, 0.42);
+  color: #8f849c;
+  box-shadow: none;
+  text-shadow: none;
+  cursor: not-allowed;
+}
+:root[data-theme="day"] button:disabled:not(.seat):not(.draw-card),
+:root[data-theme="day"] .btn:disabled {
+  opacity: 0.42;
+  background: rgba(220, 210, 192, 0.45);
+  border: 1px dashed rgba(112, 95, 73, 0.42);
+  color: #8c7b65;
+  box-shadow: none;
+  text-shadow: none;
 }

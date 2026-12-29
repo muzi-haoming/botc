@@ -41,7 +41,7 @@ export default function Storyteller({ meta, roomId }) {
 
   // 启动时从本地房间列表恢复该房间的事件序列
   useEffect(() => {
-    document.title = `房间 ${roomId} · 钟楼魔典`
+    document.title = `房间 ${roomId} · TaTa 钟楼魔典`
     const rec = getRoom(roomId)
     const saved = rec?.events || []
     if (rec?.gameId) setGid(rec.gameId)
@@ -218,7 +218,7 @@ export default function Storyteller({ meta, roomId }) {
   const header = (
     <header className="top">
       <div className="title">
-        <a href="#/" title="回首页查看所有房间" aria-label="回首页"><Logo size={26} /></a>
+        <a href="#/" title="回首页查看所有房间" aria-label="回首页"><Logo size={22} /></a>
         {s.phase === 'setup' ? '准备开局' : s.phase === 'over' ? '游戏结束'
           : `第 ${s.day} ${s.phase === 'night' ? '夜' : '天'}`}
         <span className="sub">房间 <span className="room-big">{roomId}</span></span>

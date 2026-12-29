@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 // 线条图标：不用 emoji / 特殊字符（不同系统渲染不一致，有的直接显示成方块）
 const P = {
   moon: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />,
@@ -28,24 +30,42 @@ export default function Icon({ name, size = 18, className = '' }) {
   )
 }
 
-// 标志：一面钟，指针停在午夜前一刻
-export function Logo({ size = 28 }) {
+// 品牌标志：TaTa 原色紫橙图形标（Logo 2，裁去暗底不可见的深色小字，高清矢量）
+export function Logo({ size = 24 }) {
+  const uid = useId().replace(/:/g, '')
+  const gt = `tata_t_${uid}`
+  const gr = `tata_r_${uid}`
+  const ga = `tata_a_${uid}`
+  const width = Math.round(size * 1.56)
   return (
-    <svg className="logo-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      {Array.from({ length: 12 }, (_, i) => {
-        const a = (i / 12) * 2 * Math.PI
-        const r1 = i % 3 === 0 ? 10 : 11.2
-        return <line key={i} x1={16 + r1 * Math.sin(a)} y1={16 - r1 * Math.cos(a)} x2={16 + 12.2 * Math.sin(a)} y2={16 - 12.2 * Math.cos(a)}
-          stroke="currentColor" strokeWidth={i % 3 === 0 ? 1.6 : 1} strokeLinecap="round" opacity={i % 3 === 0 ? 1 : 0.55} />
-      })}
-      <path d="M16 16V7.5" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
-      <path d="M16 16l-5.2-3.4" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="16" cy="16" r="1.8" fill="var(--accent)" />
+    <svg className="logo-mark" width={width} height={size} viewBox="322 316 356 218" aria-hidden="true" focusable="false" style={{ flex: 'none' }}>
+      <defs>
+        <linearGradient id={gt} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#2A45D1" />
+          <stop offset="45%" stopColor="#4B2CD8" />
+          <stop offset="100%" stopColor="#6B24D9" />
+        </linearGradient>
+        <linearGradient id={gr} x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#FF3E61" />
+          <stop offset="35%" stopColor="#FF5653" />
+          <stop offset="70%" stopColor="#FF7241" />
+          <stop offset="100%" stopColor="#FF8338" />
+        </linearGradient>
+        <linearGradient id={ga} x1="20%" y1="0%" x2="80%" y2="100%">
+          <stop offset="0%" stopColor="#FF8338" />
+          <stop offset="25%" stopColor="#FF4C59" />
+          <stop offset="55%" stopColor="#6B24D9" />
+          <stop offset="100%" stopColor="#2B43D1" />
+        </linearGradient>
+      </defs>
+      <path d="M 335 373 C 335 345, 355 325, 385 325 L 520 325 C 520 342, 514 358, 495 373 L 444 373 L 444 445 C 444 465, 435 480, 418 490 C 405 498, 395 485, 395 465 L 395 373 L 335 373 Z" fill={`url(#${gt})`} />
+      <path d="M 382 445 C 382 485, 412 525, 465 525 C 520 525, 560 480, 603 418 C 628 382, 665 325, 615 325 C 585 325, 555 365, 520 422 C 490 470, 460 500, 428 500 C 400 500, 382 470, 382 445 Z" fill={`url(#${gr})`} />
+      <path d="M 520 422 C 555 365, 585 325, 615 325 C 645 325, 667 350, 667 385 L 667 525 L 645 525 L 645 425 C 645 395, 630 380, 605 380 C 592 380, 565 405, 532 435 Z" fill={`url(#${gr})`} />
+      <path d="M 645 425 C 645 395, 630 380, 605 380 C 570 380, 535 425, 535 470 C 535 505, 560 525, 595 525 C 625 525, 645 505, 645 490 L 645 525 L 667 525 L 667 385 C 667 395, 645 405, 645 425 Z" fill={`url(#${ga})`} />
     </svg>
   )
 }
 
 export function Spinner({ label = '载入中' }) {
-  return <div className="spinner" role="status"><Logo size={40} /><span>{label}</span></div>
+  return <div className="spinner" role="status"><Logo size={32} /><span>{label}</span></div>
 }

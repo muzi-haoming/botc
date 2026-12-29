@@ -61,7 +61,7 @@ export default function Home({ meta }) {
   const [fbOpen, setFbOpen] = useState(false)
   useEffect(() => {
     document.documentElement.dataset.theme = 'night'
-    document.title = '钟楼魔典 · 血染钟楼线下电子魔典'
+    document.title = 'TaTa · 钟楼魔典 · 血染钟楼线下电子魔典'
     setRooms(listRooms())
   }, [])
 
@@ -80,7 +80,7 @@ export default function Home({ meta }) {
   return (
     <div className="home">
       <header className="home-top">
-        <span className="brand"><Logo size={26} />钟楼魔典</span>
+        <span className="brand"><Logo size={24} />TaTa · 钟楼魔典</span>
         <div className="home-top-actions">
           <button className="ghost small" onClick={() => setFbOpen(true)}>意见反馈</button>
           <button className="ghost small" onClick={newRoom}>新建房间</button>
