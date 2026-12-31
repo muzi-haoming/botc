@@ -149,7 +149,7 @@ input.code::placeholder { font-family: var(--sans); letter-spacing: 0; font-size
 }
 
 /* ---------- 说书人：顶栏与布局 ---------- */
-.top { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 8px 16px;
+.top { position: sticky; top: 0; z-index: 15; display: flex; justify-content: space-between; align-items: center; gap: 8px 16px;
   padding: 8px max(16px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .title { font-size: 1.2rem; display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
@@ -2513,7 +2513,7 @@ button.seat.medallion.tiny, .seat.medallion.tiny {
    彻底告别灰暗疑似禁用态，同步全站所有操作按钮组并适配昼夜双模式
    （使用 :where() 压低排除列表优先级，确保 .tabs / :disabled 等精准覆盖）
    ===================================================================== */
-button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.primary):not(.danger)),
+button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.tb-lite):not(.tb-veil):not(.tb-icon):not(.tb-mitem):not(.primary):not(.danger)),
 .btn:where(:not(.primary):not(.danger)),
 button.ghost:where(:not(.icon-btn)),
 .btn.ghost,
@@ -2532,7 +2532,7 @@ button.btn-skip,
   transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 
-button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.primary):not(.danger)):hover:not(:disabled),
+button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.tb-lite):not(.tb-veil):not(.tb-icon):not(.tb-mitem):not(.primary):not(.danger)):hover:not(:disabled),
 .btn:where(:not(.primary):not(.danger)):hover,
 button.ghost:where(:not(.icon-btn)):hover:not(:disabled),
 .btn.ghost:hover,
@@ -2548,7 +2548,7 @@ button.btn-skip:hover:not(:disabled),
 }
 
 /* 白天羊皮纸模式适配：亮古铜镶边暖象牙按键，同样一眼可点 */
-:root[data-theme="day"] button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.primary):not(.danger)),
+:root[data-theme="day"] button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.tb-lite):not(.tb-veil):not(.tb-icon):not(.tb-mitem):not(.primary):not(.danger)),
 :root[data-theme="day"] .btn:where(:not(.primary):not(.danger)),
 :root[data-theme="day"] button.ghost:where(:not(.icon-btn)),
 :root[data-theme="day"] .btn.ghost,
@@ -2561,7 +2561,7 @@ button.btn-skip:hover:not(:disabled),
   color: #2a1c0a;
   box-shadow: inset 0 1px 0 rgba(255, 252, 244, 0.85), 0 3px 10px rgba(82, 54, 14, 0.14);
 }
-:root[data-theme="day"] button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.primary):not(.danger)):hover:not(:disabled),
+:root[data-theme="day"] button:where(:not(.seat):not(.chip):not(.num-btn):not(.edition-card):not(.icon-btn):not(.link-btn):not(.pool-chip):not(.draw-card):not(.veil):not(.tb-lite):not(.tb-veil):not(.tb-icon):not(.tb-mitem):not(.primary):not(.danger)):hover:not(:disabled),
 :root[data-theme="day"] .btn:where(:not(.primary):not(.danger)):hover,
 :root[data-theme="day"] button.ghost:where(:not(.icon-btn)):hover:not(:disabled),
 :root[data-theme="day"] .btn.ghost:hover,
@@ -2783,4 +2783,206 @@ button:disabled:not(.seat):not(.draw-card),
 }
 :root[data-theme="day"] .show-card .show-line-big {
   color: #f7eedb;
+}
+
+
+/* =====================================================================
+   对局顶部工具栏 · 方案 A（3 键 + 2 图标分层 + 下拉菜单防误触）
+   ===================================================================== */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.tsep {
+  width: 1px;
+  height: 20px;
+  background: rgba(212, 175, 106, 0.28);
+  margin: 0 2px;
+  flex: none;
+}
+.tools .tb-lite,
+.tools .tb-veil,
+.tools .tb-icon {
+  min-height: 36px;
+  padding: 0 11px;
+  font-size: 0.86rem;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.tools .tb-lite {
+  background: rgba(28, 22, 38, 0.72);
+  border: 1px solid rgba(212, 175, 106, 0.42);
+  color: #f2e4c4;
+  font-weight: 500;
+  box-shadow: none;
+}
+.tools .tb-lite:hover:not(:disabled),
+.tools .tb-lite.open {
+  background: rgba(46, 35, 58, 0.92);
+  border-color: #e8c574;
+  color: #fff6dc;
+}
+.tools .tb-icon {
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+  background: rgba(28, 22, 38, 0.72);
+  border: 1px solid rgba(212, 175, 106, 0.42);
+  color: #ebd094;
+  box-shadow: none;
+}
+.tools .tb-icon:hover:not(:disabled),
+.tools .tb-icon.open {
+  background: rgba(46, 35, 58, 0.92);
+  border-color: #e8c574;
+  color: #fff6dc;
+}
+.tools .tb-veil {
+  background: linear-gradient(180deg, rgba(62, 46, 24, 0.95), rgba(34, 24, 14, 0.98));
+  border: 1.5px solid #e8c574;
+  color: #fff0c4;
+  font-weight: 700;
+  box-shadow: inset 0 0 10px rgba(232, 197, 116, 0.2), 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.tools .tb-veil:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(82, 60, 30, 0.98), rgba(46, 33, 18, 0.98));
+  border-color: #fff0c2;
+  color: #fffaf0;
+  box-shadow: inset 0 0 14px rgba(243, 218, 150, 0.3), 0 0 14px rgba(232, 197, 116, 0.28);
+}
+
+.tb-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.tb-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 224px;
+  padding: 6px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #1d162c, #130e1e);
+  border: 1px solid rgba(232, 197, 116, 0.5);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 40;
+}
+.tools .tb-mitem {
+  width: 100%;
+  min-height: 0;
+  padding: 9px 10px;
+  border-radius: 7px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #f4ead6;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+.tools .tb-mitem > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.3;
+}
+.tools .tb-mitem b {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.tools .tb-mitem small {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+.tools .tb-mitem:hover:not(:disabled) {
+  background: rgba(232, 197, 116, 0.14);
+  color: #fff6dc;
+  box-shadow: none;
+}
+.tools .tb-mitem.danger-item {
+  color: #ff9aa5;
+}
+.tools .tb-mitem.danger-item:hover:not(:disabled) {
+  background: rgba(201, 56, 74, 0.18);
+  color: #ffd0d5;
+}
+.tools .tb-mitem.danger-confirm {
+  background: linear-gradient(180deg, #c23f4d, #8d222e);
+  color: #fff;
+}
+.tools .tb-mitem.danger-confirm small {
+  color: #ffe3e6;
+}
+.tools .tb-mitem.danger-confirm:hover {
+  filter: brightness(1.08);
+}
+.tb-mdiv {
+  height: 1px;
+  background: rgba(212, 175, 106, 0.18);
+  margin: 3px 6px;
+}
+
+/* 白天羊皮纸模式适配顶部工具栏与下拉菜单 */
+:root[data-theme="day"] .tsep {
+  background: rgba(154, 116, 44, 0.32);
+}
+:root[data-theme="day"] .tools .tb-lite,
+:root[data-theme="day"] .tools .tb-icon {
+  background: rgba(252, 246, 232, 0.88);
+  border-color: rgba(154, 116, 44, 0.48);
+  color: #3a2912;
+}
+:root[data-theme="day"] .tools .tb-lite:hover:not(:disabled),
+:root[data-theme="day"] .tools .tb-lite.open,
+:root[data-theme="day"] .tools .tb-icon:hover:not(:disabled),
+:root[data-theme="day"] .tools .tb-icon.open {
+  background: #f3e4c3;
+  border-color: #8f6315;
+  color: #1c1205;
+}
+:root[data-theme="day"] .tools .tb-veil {
+  background: linear-gradient(180deg, #e4c171 0%, #bd903d 55%, #996d22 100%);
+  border-color: #8a6018;
+  color: #1a1105;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.7), 0 3px 10px rgba(138, 96, 24, 0.24);
+}
+:root[data-theme="day"] .tb-dropdown {
+  background: linear-gradient(180deg, #fdf8ec, #f3e7cc);
+  border-color: rgba(154, 116, 44, 0.52);
+  box-shadow: 0 14px 34px rgba(60, 40, 10, 0.22);
+}
+:root[data-theme="day"] .tools .tb-mitem {
+  color: #2b1d0c;
+}
+:root[data-theme="day"] .tools .tb-mitem:hover:not(:disabled) {
+  background: rgba(168, 122, 42, 0.14);
+  color: #1a1004;
+}
+:root[data-theme="day"] .tools .tb-mitem.danger-item {
+  color: #9e202e;
+}
+:root[data-theme="day"] .tools .tb-mitem.danger-item:hover:not(:disabled) {
+  background: rgba(196, 46, 62, 0.12);
+}
+:root[data-theme="day"] .tools .tb-mitem.danger-confirm {
+  color: #fff;
+}
+@media (max-width: 640px) {
+  .tsep { display: none; }
+  .tools .tb-lite, .tools .tb-veil { padding: 0 9px; font-size: 0.82rem; }
 }

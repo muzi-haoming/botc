@@ -29,9 +29,11 @@ export default function Storyteller({ meta, roomId }) {
   const [plan, setPlan] = useState({})
   const [veiled, setVeiled] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [openMenu, setOpenMenu] = useState(null) // 'deal' | 'more' | null
   const [fbOpen, setFbOpen] = useState(false)
   const uploadedOver = useRef(false)
   const toastTimer = useRef(null)
+  const toolsRef = useRef(null)
 
   const say = useCallback((msg) => {
     setToast(msg)
@@ -70,6 +72,29 @@ export default function Storyteller({ meta, roomId }) {
     document.addEventListener('visibilitychange', vis)
     return () => document.removeEventListener('visibilitychange', vis)
   }, [])
+
+  // 点击顶栏外部或按 Esc 自动关闭下拉菜单
+  useEffect(() => {
+    if (!openMenu) return
+    const onDown = (e) => {
+      if (toolsRef.current && !toolsRef.current.contains(e.target)) {
+        setOpenMenu(null)
+        setConfirmReset(false)
+      }
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null)
+        setConfirmReset(false)
+      }
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [openMenu])
 
   // 对局结束时自动异步归档到数据湖
   useEffect(() => {
@@ -215,6 +240,7 @@ export default function Storyteller({ meta, roomId }) {
     setSheet(x)
   }
 
+  const canBlindDraw = s.phase !== 'setup' && s.events.length <= 1
   const header = (
     <header className="top">
       <div className="title">
@@ -224,18 +250,124 @@ export default function Storyteller({ meta, roomId }) {
         <span className="sub">房间 <span className="room-big">{roomId}</span></span>
         {s.phase !== 'setup' && <span className="sub">存活 {s.alive.length}/{s.n}</span>}
       </div>
-      <div className="tools">
-        {s.phase !== 'setup' && s.events.length <= 1 && <button className="btn-skip" onClick={() => setDrawOpen(true)} title="平板传圈，让每位玩家亲自盲抽翻牌并自动锁定座位"><Icon name="dice" size={16} />线下盲抽</button>}
-        {s.phase !== 'setup' && <button className="ghost" onClick={() => startDealCards(1)} title="逐个全屏亮屏给玩家看身份"><Icon name="eye" size={16} />逐个发身份</button>}
-        {s.phase !== 'setup' && <button className="ghost" onClick={undo} disabled={busy || s.events.length <= 1} title="撤销上一步"><Icon name="undo" size={16} />撤销</button>}
-        {s.phase !== 'setup' && <button className="ghost" onClick={() => setVeiled(true)} title="一键遮住魔典，防止旁人偷看"><Icon name="shield" size={16} />遮住魔典</button>}
-        <button className="ghost" onClick={() => setTheme(night ? 'day' : 'night')} title="切换暗色 / 浅色（羊皮纸）界面">
-          <Icon name={night ? 'moon' : 'sun'} size={16} />{night ? '暗色' : '浅色'}
+      <div className="tools" ref={toolsRef}>
+        {s.phase !== 'setup' && (
+          <>
+            <div className="tb-menu-wrap">
+              <button
+                type="button"
+                className={'tb-lite' + (openMenu === 'deal' ? ' open' : '')}
+                aria-expanded={openMenu === 'deal'}
+                aria-haspopup="menu"
+                onClick={() => { setConfirmReset(false); setOpenMenu((m) => (m === 'deal' ? null : 'deal')) }}
+              >
+                <Icon name="eye" size={15} />发身份<Icon name="chev" size={12} />
+              </button>
+              {openMenu === 'deal' && (
+                <div className="tb-dropdown" role="menu">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tb-mitem"
+                    disabled={!canBlindDraw}
+                    onClick={() => { setOpenMenu(null); setDrawOpen(true) }}
+                  >
+                    <Icon name="dice" size={16} />
+                    <span>
+                      <b>线下盲抽</b>
+                      <small>{canBlindDraw ? '传平板让玩家翻牌定座' : '仅首夜推进前可用'}</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tb-mitem"
+                    onClick={() => { setOpenMenu(null); startDealCards(1) }}
+                  >
+                    <Icon name="eye" size={16} />
+                    <span>
+                      <b>逐个亮屏发身份</b>
+                      <small>按座号依次向玩家展示</small>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
+            <button type="button" className="tb-lite" onClick={undo} disabled={busy || s.events.length <= 1} title="撤销上一步">
+              <Icon name="undo" size={15} />撤销
+            </button>
+            <span className="tsep" aria-hidden="true" />
+            <button type="button" className="tb-veil" onClick={() => { setOpenMenu(null); setVeiled(true) }} title="一键遮住魔典，防止旁人偷看">
+              <Icon name="shield" size={15} />遮住魔典
+            </button>
+            <span className="tsep" aria-hidden="true" />
+          </>
+        )}
+        <button
+          type="button"
+          className="tb-icon"
+          onClick={() => setTheme(night ? 'day' : 'night')}
+          title={night ? '切换到浅色羊皮纸模式' : '切换到暗色黑夜模式'}
+          aria-label={night ? '切换到浅色模式' : '切换到暗色模式'}
+        >
+          <Icon name={night ? 'moon' : 'sun'} size={16} />
         </button>
-        <button className="ghost" onClick={openNewRoom} title="保留当前房间，开启一个全新房间">新开房间</button>
-        {s.phase !== 'setup' && (confirmReset
-          ? <button className="danger" onClick={restartHere}>确认重开本局</button>
-          : <button className="ghost" onClick={() => { setConfirmReset(true); setTimeout(() => setConfirmReset(false), 3000) }}>重开本局</button>)}
+        <div className="tb-menu-wrap">
+          <button
+            type="button"
+            className={'tb-icon' + (openMenu === 'more' ? ' open' : '')}
+            aria-expanded={openMenu === 'more'}
+            aria-haspopup="menu"
+            title="更多房间操作"
+            aria-label="更多房间操作"
+            onClick={() => { setConfirmReset(false); setOpenMenu((m) => (m === 'more' ? null : 'more')) }}
+          >
+            <Icon name="more" size={16} />
+          </button>
+          {openMenu === 'more' && (
+            <div className="tb-dropdown" role="menu">
+              <button type="button" role="menuitem" className="tb-mitem" onClick={() => { setOpenMenu(null); openNewRoom() }}>
+                <Icon name="plus" size={15} />
+                <span>
+                  <b>新开房间</b>
+                  <small>保留当前局，另开一个新房间</small>
+                </span>
+              </button>
+              {s.phase !== 'setup' && (
+                <>
+                  <div className="tb-mdiv" />
+                  {confirmReset ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-mitem danger-confirm"
+                      onClick={() => { setOpenMenu(null); restartHere() }}
+                    >
+                      <Icon name="warn" size={15} />
+                      <span>
+                        <b>确认重开本局？</b>
+                        <small>将清空本局进度并重新发牌</small>
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-mitem danger-item"
+                      onClick={() => setConfirmReset(true)}
+                    >
+                      <Icon name="refresh" size={15} />
+                      <span>
+                        <b>重开本局</b>
+                        <small>清空当前进度，重新发牌</small>
+                      </span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </header>
   )
