@@ -278,8 +278,8 @@ export default function Storyteller({ meta, roomId }) {
       {header}
       {body}
       <footer className="foot-note">
-        血染钟楼线下电子魔典（暗流涌动 · 黯月初升 · 梦殒春宵）· 对局与推荐记录将匿名保存，用于改进 AI 说书人助手 ·{' '}
-        <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>遇到 Bug 或有建议？点此反馈</button>
+        TaTa · 钟楼魔典 ·{' '}
+        <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>遇到问题或有建议？点此反馈</button>
       </footer>
       {sheet && <SeatSheet meta={meta} s={s} seat={sheet} send={send} busy={busy} onShowRole={(x) => setShowCard({ type: 'role', seat: x })} close={() => setSheet(null)} />}
       {showCard && <ShowCard meta={meta} s={s} card={showCard} close={() => setShowCard(null)} />}
@@ -325,7 +325,7 @@ function Over({ meta, s, onNewRoom, onRestart }) {
         <button className="primary" onClick={onNewRoom}>再来一局（新建房间）</button>
         <button className="ghost" onClick={onRestart}>在当前房间重开</button>
       </div>
-      <p className="muted small">判错了可点顶部「撤销」回到上一步；点「再来一局」会保留本局复盘记录并开启全新房间。</p>
+      <p className="muted small">误判可点顶部「撤销」返回上一步。</p>
     </div>
   )
 }

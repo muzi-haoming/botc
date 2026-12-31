@@ -151,8 +151,8 @@ export default function Home({ meta }) {
       <footer className="home-foot">
         <p>非官方玩家自制工具，现已完整支持《暗流涌动》《黯月初升》《梦殒春宵》三大官方剧本（5–15 人）。《血染钟楼》版权归 The Pandemonium Institute 所有。</p>
         <p className="muted small">
-          对局与推荐记录将匿名保存，用于持续改进 AI 说书人助手 ·{' '}
-          <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>刚上线欢迎挑刺，点这里提 Bug 或建议</button>
+          匿名对局数据仅用于优化体验 ·{' '}
+          <button type="button" className="link-btn" onClick={() => setFbOpen(true)}>遇到问题或有建议？点此反馈</button>
         </p>
         <p className="icp-line">
           <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">京ICP备2026094465号-1</a>

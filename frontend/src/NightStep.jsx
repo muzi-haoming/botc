@@ -212,7 +212,7 @@ export default function NightStep({ meta, s, gid, sel, setSel, send, busy, plan,
         {p.kind === 'info' && <>
           {recTrack?.adopted && <p className="hint">已按推荐方案预填，可直接亮屏展示或修改</p>}
           <p className="muted">
-            {p.sober ? (p.vortox ? '清醒（涡流反转）：必须给假信息' : '清醒：必须给真信息') : '醉酒 / 中毒：可以给假信息'} · 共 {p.options_count} 条合法信息
+            {p.sober ? (p.vortox ? '清醒（涡流反转）：需给假信息' : '清醒：需给真信息') : '醉酒或中毒：可给假信息'}
           </p>
           <InfoInput meta={meta} edition={s.edition || 'tb'} role={role} infoKind={infoKind} seat={p.seat} n={s.n} names={s.names} picks={p.picks}
             options={p.options} sober={p.sober} value={info}

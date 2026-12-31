@@ -55,8 +55,7 @@ export default function SeatSheet({ meta, s, seat, onShowRole, send, busy, close
 
       <div className="row">
         <button className="primary" onClick={() => { close(); onShowRole(seat) }}>
-          <Icon name="eye" size={16} />亮屏展示他的身份
-          {role === 'drunk' ? '（自动显示假镇民）' : role === 'lunatic' ? '（自动显示假恶魔）' : ''}
+          <Icon name="eye" size={16} />亮屏展示身份
         </button>
       </div>
 
@@ -69,7 +68,7 @@ export default function SeatSheet({ meta, s, seat, onShowRole, send, busy, close
 
       {send && s.phase !== 'setup' && (
         <details className="st-adjust-box">
-          <summary>说书人临场裁决（打破疯狂 / 修补匠暴毙 / 临时改状态，均可撤销）</summary>
+          <summary>临场裁决 / 调整状态</summary>
           <div className="row wrap" style={{ marginTop: 10 }}>
             {!dead && <button type="button" className="danger small" disabled={busy} onClick={() => adjust('kill')}>立即死亡</button>}
             {!dead && <button type="button" className="danger small" disabled={busy} onClick={() => adjust('execute')}>强制处决</button>}

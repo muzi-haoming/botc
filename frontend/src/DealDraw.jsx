@@ -106,13 +106,13 @@ export default function DealDraw({ meta, s, onApplyRoles, close }) {
     <div className="show-card" role="dialog" aria-modal="true" aria-label="线下盲抽发牌">
       <div className="show-card-inner ornate-box show-grim-wide deal-draw-box">
         <CornerFiligree />
-        <div className="eyebrow">线下盲抽发身份 · 魔典已彻底隐藏</div>
+        <div className="eyebrow">线下盲抽发身份</div>
         <OrnamentDivider />
 
         {!allDone ? (
           <>
             <h2 className="draw-title">请 <b>{seatName(s.names, turn)}</b> 接过平板，任点一张牌背抽身份</h2>
-            <p className="muted small">进度：{turn - 1} / {n} 人已抽 · 酒鬼与疯子将自动显示伪装身份，绝不穿帮</p>
+            <p className="muted small">已抽 {turn - 1} / {n} 人</p>
             <div className="draw-grid">
               {deck.map((_, idx) => {
                 const takenBy = drawnMap[idx]

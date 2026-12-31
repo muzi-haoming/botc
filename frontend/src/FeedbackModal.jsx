@@ -57,7 +57,7 @@ export default function FeedbackModal({ close, page = 'home', roomId = '', gameI
         <CloseBtn close={close} />
       </div>
       <p className="muted small" style={{ marginTop: 4 }}>
-        工具刚上线不久，肯定还有很多不完善的地方，非常欢迎你来挑刺、报 Bug 或许愿新剧本。
+        欢迎提交 Bug、规则问题或功能建议。
       </p>
       <OrnamentDivider />
 
@@ -96,7 +96,7 @@ export default function FeedbackModal({ close, page = 'home', roomId = '', gameI
               maxLength={800}
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="比如：哪一步结算怪怪的？手机上哪里不好点？或者最希望先加《黯月初升》还是《梦殒春宵》？"
+              placeholder="例如：哪一步结算有误、手机上哪里不好点，或希望新增什么功能"
             />
           </label>
 

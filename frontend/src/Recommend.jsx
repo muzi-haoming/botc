@@ -48,7 +48,6 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
     <div className="card rec">
       <div className="row between">
         <h3>AI 信息推荐</h3>
-        <span className="muted small">{meta.model_label}</span>
       </div>
       <div className="row wrap">
         {INTENTS.map(([k, l]) => (
@@ -63,7 +62,7 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
           </select>
         )}
       </div>
-      <textarea rows={2} placeholder="场上局势备注（可选，跨夜沿用）：例如“6号悍跳共情者，白天大家在怀疑5号”"
+      <textarea rows={2} placeholder="补充场上局势（选填）：例如“6号悍跳共情者，白天都在怀疑5号”"
         value={intent.text || ''} onChange={(e) => updateIntent({ ...intent, text: e.target.value })} />
       <button className="primary" onClick={() => run(null)} disabled={loading}>
         {loading ? '正在思考最佳方案…' : cand ? '重新生成' : '生成推荐方案'}
@@ -72,10 +71,6 @@ export default function Recommend({ meta, s, p, gid, plan, setPlan, onUse }) {
 
       {cand && (
         <div className="cand single">
-          <div className="row between">
-            <span className={'tag ' + cand.source}>{cand.source === 'model' ? res.model : '本地兜底'} · {res.latency.toFixed(1)}s</span>
-            {cand.fixed?.length > 0 && <span className="tag fixed" title="模型原输出不合法，已自动修正为最接近的合法信息">已修正 {cand.fixed.join('、')} 号</span>}
-          </div>
           <ul className="slots">
             {slots.map((sl) => (
               <li key={sl.seat} className={sl.seat === p.seat ? 'cur' : ''}>

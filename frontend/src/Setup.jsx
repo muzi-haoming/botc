@@ -167,7 +167,6 @@ export default function Setup({ meta, send, busy }) {
           <Companion role="storyteller" size={56} />
           <div>
             <h2>新开一局 · 选择官方剧本</h2>
-            <p className="muted small">三大基础官方剧本均已完整支持；开局后支持「玩家线下盲抽」或「逐个亮屏发牌」。</p>
           </div>
         </div>
         <OrnamentDivider />
@@ -186,7 +185,7 @@ export default function Setup({ meta, send, busy }) {
               >
                 <div className="row between">
                   <span className="edition-cn">{item.cn}</span>
-                  <span className={'tag ' + (active ? 'ready' : '')}>{active ? '已选剧本' : '点击切换'}</span>
+                  {active && <span className="tag ready">当前剧本</span>}
                 </div>
                 <div className="edition-en">{item.en}</div>
                 <div className="edition-desc">{item.desc}</div>
@@ -211,9 +210,9 @@ export default function Setup({ meta, send, busy }) {
         <div className="setup-key-box">
           {ed === 'tb' && roles.includes('drunk') && (
             <label className={'field' + (missingDrunkAs ? ' field-need' : '')}>
-              <span>酒鬼以为自己是（必选不在场镇民）</span>
+              <span>酒鬼的假镇民身份</span>
               <select value={drunkAs} onChange={(e) => setDrunkAs(e.target.value)}>
-                <option value="">请选择一个不在场的镇民</option>
+                <option value="">请选择不在场镇民</option>
                 {(edTeams.townsfolk || []).filter((r) => !roles.includes(r)).map((r) => <option key={r} value={r}>{cn(meta, r)}</option>)}
               </select>
             </label>
@@ -221,11 +220,11 @@ export default function Setup({ meta, send, busy }) {
           {needFt && (
             <div className={'field' + (missingRh ? ' field-need' : '')}>
               <div className="row between wrap" style={{ margin: 0 }}>
-                <span><b>占卜师干扰项（红鲱鱼）</b> · 必选一名善良玩家</span>
+                <span><b>占卜师干扰项</b>（必选一名善良玩家）</span>
                 <button type="button" className="ghost small" onClick={randomRh}>随机选一个</button>
               </div>
               <select value={rh} onChange={(e) => setRh(e.target.value)}>
-                <option value="">请亲手指定干扰项（查到将显示“有恶魔”）…</option>
+                <option value="">请选择干扰项…</option>
                 {goodSeats.map(([r, i]) => (
                   <option key={i} value={i}>{i}号{names[i - 1] ? ' ' + names[i - 1] : ''}（{cn(meta, r)}）</option>
                 ))}
@@ -234,7 +233,7 @@ export default function Setup({ meta, send, busy }) {
           )}
           {needLunatic && (
             <label className="field">
-              <span>疯子以为自己是哪位恶魔（亮屏发牌将自动显示该假恶魔）</span>
+              <span>疯子的假恶魔身份</span>
               <select value={lunaticAs} onChange={(e) => setLunaticAs(e.target.value)}>
                 {(edTeams.demon || []).map((r) => <option key={r} value={r}>{cn(meta, r)}</option>)}
               </select>
@@ -242,7 +241,7 @@ export default function Setup({ meta, send, busy }) {
           )}
           {needTwin && (
             <label className="field">
-              <span>镜像双子的善良双子（首夜互相确认，被处决则邪恶获胜）</span>
+              <span>镜像双子的对立善良玩家</span>
               <select value={twinGood} onChange={(e) => setTwinGood(e.target.value)}>
                 <option value="">选一名善良玩家</option>
                 {goodSeats.map(([r, i]) => (
@@ -252,10 +251,10 @@ export default function Setup({ meta, send, busy }) {
             </label>
           )}
 
-          {/* 恶魔伪装：直接列出所有不在场好人，一键点选最多 3 个，一眼看全！ */}
+          {/* 恶魔伪装：直接列出所有不在场好人，一键点选最多 3 个 */}
           <div className="field" style={{ marginBottom: 0 }}>
             <div className="row between wrap" style={{ margin: 0 }}>
-              <span><b>恶魔伪装</b>（已选 {bluffs.length}/3 · 仅展示不在场好人，点选即换）</span>
+              <span><b>恶魔伪装</b>（已选 {bluffs.length}/3）</span>
               <button type="button" className="ghost small" onClick={() => setBluffs([...availBluffs].sort(() => Math.random() - 0.5).slice(0, 3))}>随机 3 个</button>
             </div>
             <div className="bluff-chips">
@@ -271,9 +270,9 @@ export default function Setup({ meta, send, busy }) {
           </div>
         </div>
 
-        {/* 在场 / 不在场全板角色一眼总览 */}
+        {/* 在场 / 不在场全板角色总览 */}
         <details className="roster-board" open>
-          <summary>全板角色总览（亮色带座号 = 已在场 · 暗色 = 不在场）</summary>
+          <summary>本局角色总览</summary>
           <div className="roster-rows">
             {Object.entries(edTeams).map(([t, rs]) => (
               <div key={t} className="roster-group">

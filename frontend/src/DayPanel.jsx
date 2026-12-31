@@ -151,7 +151,7 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
       else bluffActions.push(mItem)
     }
   } else if (ed === 'snv') {
-    const svItem = { id: 'savant', label: '博学者拜访（含 AI & 题库）' }
+    const svItem = { id: 'savant', label: '博学者拜访' }
     if (hasActiveRole('savant')) primaryActions.push(svItem)
     else bluffActions.push(svItem)
 
@@ -216,7 +216,7 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
             </div>
             {bluffActions.length > 0 && (
               <details className="bluff-actions-fold">
-                <summary>更多 / 玩家伪装技能（不在场但有人假跳时可点此记录）</summary>
+                <summary>其他 / 假跳技能记录</summary>
                 <div className="row wrap" style={{ marginTop: 8 }}>
                   {bluffActions.map((act) => (
                     <button key={act.id} type="button" className="ghost small" onClick={() => openAction(act.id)}>{act.label}</button>
@@ -292,8 +292,8 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
         {mode === 'savant' && (
           <div className="card inner savant-box">
             <div className="row between wrap" style={{ marginTop: 0 }}>
-              <h4 style={{ margin: 0 }}>博学者拜访 · 10 大类真假断言引擎</h4>
-              <span className="tag">{s.vortox_active ? '涡流生效：双假句' : '引擎精准验证：一真一假'}</span>
+              <h4 style={{ margin: 0 }}>博学者拜访</h4>
+              <span className="tag">{s.vortox_active ? '涡流生效：两条皆假' : '一真一假'}</span>
             </div>
             <div className="row wrap">
               <select value={savantBy} onChange={(e) => setSavantBy(e.target.value)}>
@@ -306,7 +306,7 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
                 <option value="help">控场：辅助善良</option>
               </select>
               <button type="button" className="btn-skip" disabled={savantBusy || !savantBy} onClick={() => genSavantAi(null)}>
-                {savantBusy ? '引擎筛选中…' : savantAi ? '重新生成' : '生成双声明 + 题库'}
+                {savantBusy ? '生成中…' : savantAi ? '重新生成' : '生成推荐声明'}
               </button>
               {savantAi && (
                 <button type="button" className="ghost small" disabled={savantBusy} onClick={() => genSavantAi(savantHistory)}>换一组</button>
@@ -314,22 +314,22 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
             </div>
             {savantAi && (
               <div className="hint small">
-                <b>{savantAi.model}</b>：{savantAi.reason}
+                {savantAi.reason && <>{savantAi.reason}<br /></>}
                 {savantAi.all_false
-                  ? <><br />假句①：{savantAi.truth}<br />假句②：{savantAi.lie}</>
-                  : <><br />真句：{savantAi.truth}<br />假句：{savantAi.lie}</>}
+                  ? <>假句①：{savantAi.truth}<br />假句②：{savantAi.lie}</>
+                  : <>真句：{savantAi.truth}<br />假句：{savantAi.lie}</>}
               </div>
             )}
             {savantErr && <p className="warn small">{savantErr}</p>}
 
-            {/* 点菜自选区：引擎算好的 100% 精准真话/假话池，2 秒自搭神级双声明 */}
+            {/* 点菜自选区：真假备选句搭配 */}
             {savantAi?.pool && (
               <details className="savant-pool">
-                <summary>展开本局精准真假备选池（点 1 句真 + 1 句假，2 秒自选搭配）</summary>
+                <summary>自选真假句搭配</summary>
                 <div className="savant-pool-grid">
                   {!savantAi.all_false && (
                     <div>
-                      <div className="pool-head good">引擎验证 · 真话备选</div>
+                      <div className="pool-head good">真话备选</div>
                       <div className="pool-list">
                         {savantAi.pool.truths.map((it, idx) => (
                           <button key={idx} type="button" className={'pool-chip' + (savantPickA === it.text ? ' on' : '')}
@@ -341,7 +341,7 @@ export default function DayPanel({ meta, s, gid, sel, setSel, mode, setMode, sen
                     </div>
                   )}
                   <div>
-                    <div className="pool-head demon">引擎验证 · 假话备选{savantAi.all_false ? '（涡流/醉毒：可点选两条）' : ''}</div>
+                    <div className="pool-head demon">假话备选{savantAi.all_false ? '（涡流/醉毒：可选两条）' : ''}</div>
                     <div className="pool-list">
                       {savantAi.pool.lies.map((it, idx) => (
                         <button key={idx} type="button" className={'pool-chip' + (savantPickB === it.text || (savantAi.all_false && savantPickA === it.text) ? ' on' : '')}
